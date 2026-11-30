@@ -2,8 +2,10 @@ package org.zfin.mapping.presentation;
 
 import org.junit.Test;
 import org.zfin.feature.Feature;
+import org.zfin.gwt.root.dto.FeatureTypeEnum;
 import org.zfin.mapping.AssemblyOrder;
 import org.zfin.mapping.FeatureGenomeLocation;
+import org.zfin.mapping.GenomeLocation;
 import org.zfin.mapping.GenomeLocation.Source;
 import org.zfin.mapping.MarkerGenomeLocation;
 
@@ -160,5 +162,89 @@ public class MappingDetailControllerRulesTest {
         MappingDetailController.removeSupersededOtherMappingLocations(null, order);
         MappingDetailController.removeSupersededOtherMappingLocations(new ArrayList<>(), order);
         MappingDetailController.removeSupersededZfinLocations(new ArrayList<MarkerGenomeLocation>(), order);
+    }
+
+    // --- a Complex feature is one span per assembly, not one row per variant (ZFIN-10621)
+
+    private FeatureGenomeLocation variantRow(Feature feature, String assembly, String chromosome,
+                                             Integer start, Integer end) {
+        FeatureGenomeLocation location = new FeatureGenomeLocation();
+        location.setFeature(feature);
+        location.setAssembly(assembly);
+        location.setChromosome(chromosome);
+        location.setStart(start);
+        location.setEnd(end);
+        location.setSource(Source.DIRECT);
+        return location;
+    }
+
+    private Feature typed(String featureId, FeatureTypeEnum type) {
+        Feature feature = new Feature();
+        feature.setZdbID(featureId);
+        feature.setType(type);
+        return feature;
+    }
+
+    @Test
+    public void complexFeatureVariantsBecomeOneSpanPerAssembly() {
+        Feature bns497 = typed("ZDB-ALT-1", FeatureTypeEnum.COMPLEX_SUBSTITUTION);
+        FeatureGenomeLocation deletion = variantRow(bns497, "GRCz12tu", "22", 16249186, 16249192);
+        FeatureGenomeLocation pointMutation = variantRow(bns497, "GRCz12tu", "22", 16249209, 16249209);
+        FeatureGenomeLocation z11Deletion = variantRow(bns497, "GRCz11", "22", 16543533, 16543539);
+        FeatureGenomeLocation z11PointMutation = variantRow(bns497, "GRCz11", "22", 16543556, null);
+
+        List<GenomeLocation> rows = MappingDetailController.spanComplexFeatureLocations(
+                List.of(deletion, pointMutation, z11Deletion, z11PointMutation));
+
+        assertEquals(2, rows.size());
+        assertEquals("GRCz12tu", rows.get(0).getAssembly());
+        assertEquals(Integer.valueOf(16249186), rows.get(0).getStart());
+        assertEquals(Integer.valueOf(16249209), rows.get(0).getEnd());
+        assertEquals("GRCz11", rows.get(1).getAssembly());
+        assertEquals(Integer.valueOf(16543533), rows.get(1).getStart());
+        // a variant without an end ends at its start
+        assertEquals(Integer.valueOf(16543556), rows.get(1).getEnd());
+        assertSame(bns497, ((FeatureGenomeLocation) rows.get(0)).getFeature());
+        assertEquals(Source.DIRECT, rows.get(0).getSource());
+    }
+
+    @Test
+    public void theLoadedRowsAreNotChanged() {
+        Feature complex = typed("ZDB-ALT-1", FeatureTypeEnum.COMPLEX_SUBSTITUTION);
+        FeatureGenomeLocation first = variantRow(complex, "GRCz12tu", "6", 100, 100);
+        FeatureGenomeLocation second = variantRow(complex, "GRCz12tu", "6", 120, 120);
+
+        List<GenomeLocation> rows = MappingDetailController.spanComplexFeatureLocations(List.of(first, second));
+
+        assertNotSame(first, rows.get(0));
+        assertEquals(Integer.valueOf(100), first.getEnd());
+        assertEquals(Integer.valueOf(120), second.getStart());
+    }
+
+    @Test
+    public void otherRowsPassThroughInOrder() {
+        Feature complex = typed("ZDB-ALT-1", FeatureTypeEnum.COMPLEX_SUBSTITUTION);
+        Feature pointMutation = typed("ZDB-ALT-2", FeatureTypeEnum.POINT_MUTATION);
+        FeatureGenomeLocation geneticMap = variantRow(complex, "GRCz11", "22", null, null);
+        FeatureGenomeLocation onlyVariant = variantRow(complex, "GRCz12tu", "22", 500, 510);
+        FeatureGenomeLocation otherFeature = variantRow(pointMutation, "GRCz12tu", "22", 700, 700);
+        FeatureGenomeLocation otherFeatureAgain = variantRow(pointMutation, "GRCz12tu", "22", 800, 800);
+
+        List<GenomeLocation> rows = MappingDetailController.spanComplexFeatureLocations(
+                List.of(geneticMap, onlyVariant, otherFeature, otherFeatureAgain));
+
+        assertEquals(List.of(geneticMap, onlyVariant, otherFeature, otherFeatureAgain), rows);
+        for (int i = 0; i < rows.size(); i++) {
+            assertSame(List.of(geneticMap, onlyVariant, otherFeature, otherFeatureAgain).get(i), rows.get(i));
+        }
+    }
+
+    @Test
+    public void variantsOnDifferentChromosomesStaySeparate() {
+        Feature complex = typed("ZDB-ALT-1", FeatureTypeEnum.COMPLEX_SUBSTITUTION);
+        List<GenomeLocation> rows = MappingDetailController.spanComplexFeatureLocations(List.of(
+                variantRow(complex, "GRCz12tu", "1", 100, 100),
+                variantRow(complex, "GRCz12tu", "2", 200, 200)));
+        assertEquals(2, rows.size());
     }
 }

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.zfin.feature.Feature;
+import org.zfin.gwt.root.dto.FeatureTypeEnum;
 import org.zfin.feature.repository.FeatureService;
 import org.zfin.framework.HibernateUtil;
 import org.zfin.framework.presentation.Area;
@@ -221,7 +222,7 @@ public class MappingDetailController {
                 model.addAttribute("pureFeature", true);
                 model.addAttribute("otherMappingDetail", isOtherMappingDetail);
                 model.addAttribute("gbrowseImage", FeatureService.getGbrowseImage(feature));
-                model.addAttribute("locations", MappingService.getGenomeBrowserLocations(feature));
+                model.addAttribute("locations", spanComplexFeatureLocations(MappingService.getGenomeBrowserLocations(feature)));
                 return "mapping/mapping-detail-pure-feature";
             }
             markerID = marker.map(Marker::getZdbID).orElse(null);
@@ -243,7 +244,7 @@ public class MappingDetailController {
         filterFeatureLocationsToRemoveOlderAssemblies(featureLocationList);
         deduplicateFeatureLocations(featureLocationList);
         removeOutlierChromosomeLocations(featureLocationList);
-        model.addAttribute("allelicFeatures", featureLocationList);
+        model.addAttribute("allelicFeatures", spanComplexFeatureLocations(featureLocationList));
 
 
         List<MappedMarker> mappedMarkers = getLinkageRepository().getMappedMarkers(marker);
@@ -364,6 +365,70 @@ public class MappingDetailController {
 
     private void filterFeatureLocationsToRemoveOlderAssemblies(List<FeatureGenomeLocation> featureLocations) {
         removeSupersededOtherMappingLocations(featureLocations, AssemblyOrder.fromDatabase());
+    }
+
+    /**
+     * A Complex feature is shown as one location per assembly and chromosome, from the lowest start of its
+     * variants to the highest end, rather than one row per variant (ZFIN-10621).
+     *
+     * <p>The span replaces the feature's first row on that assembly and chromosome and takes its source,
+     * attribution and the rest from it; the other variant rows are dropped. Rows without a position (genetic-map
+     * locations) and the rows of every other feature type are passed through unchanged, in their order.
+     *
+     * <p>The span is a new, unsaved location: the loaded rows are Hibernate entities, and moving their
+     * coordinates would be flushed back to the generated table.
+     */
+    static List<GenomeLocation> spanComplexFeatureLocations(List<? extends GenomeLocation> locations) {
+        Map<String, List<FeatureGenomeLocation>> variantRows = new LinkedHashMap<>();
+        for (GenomeLocation location : locations) {
+            String key = complexSpanKey(location);
+            if (key != null) {
+                variantRows.computeIfAbsent(key, k -> new ArrayList<>()).add((FeatureGenomeLocation) location);
+            }
+        }
+
+        List<GenomeLocation> result = new ArrayList<>(locations.size());
+        for (GenomeLocation location : locations) {
+            String key = complexSpanKey(location);
+            List<FeatureGenomeLocation> rows = key == null ? null : variantRows.get(key);
+            if (rows == null || rows.size() == 1) {
+                result.add(location);
+            } else if (rows.get(0) == location) {
+                result.add(span(rows));
+            }
+        }
+        return result;
+    }
+
+    /** Groups the positioned rows of a Complex feature by feature, assembly and chromosome; null for any other row. */
+    private static String complexSpanKey(GenomeLocation location) {
+        if (!(location instanceof FeatureGenomeLocation featureLocation)
+            || featureLocation.getFeature() == null
+            || featureLocation.getFeature().getType() != FeatureTypeEnum.COMPLEX_SUBSTITUTION
+            || location.getStart() == null) {
+            return null;
+        }
+        return featureLocation.getFeature().getZdbID() + "|" + location.getAssembly() + "|" + location.getChromosome();
+    }
+
+    private static FeatureGenomeLocation span(List<FeatureGenomeLocation> rows) {
+        FeatureGenomeLocation first = rows.get(0);
+        FeatureGenomeLocation span = new FeatureGenomeLocation();
+        span.setFeature(first.getFeature());
+        span.setAssembly(first.getAssembly());
+        span.setChromosome(first.getChromosome());
+        span.setSource(first.getSource());
+        span.setDetailedSource(first.getDetailedSource());
+        span.setAttribution(first.getAttribution());
+        span.setAccessionNumber(first.getAccessionNumber());
+        span.setStrand(first.getStrand());
+        span.setGbrowseTrack(first.getGbrowseTrack());
+        span.setEvidence(first.getEvidence());
+        span.setStart(rows.stream().mapToInt(GenomeLocation::getStart).min().orElseThrow());
+        span.setEnd(rows.stream()
+            .mapToInt(row -> row.getEnd() != null ? row.getEnd() : row.getStart())
+            .max().orElseThrow());
+        return span;
     }
 
     /**
