@@ -30,7 +30,7 @@ import static org.zfin.repository.RepositoryFactory.getPublicationRepository;
 public class AntibodyViewController {
 
     /** Used for the Antibody Registry link when the ABRegistry foreign_db row has no URL prefix. */
-    private static final String DEFAULT_AB_REGISTRY_URL_PREFIX = "https://www.antibodyregistry.org/";
+    private static final String DEFAULT_AB_REGISTRY_URL_PREFIX = "https://scicrunch.org/resolver/RRID:";
 
     private final Logger logger = LogManager.getLogger(AntibodyViewController.class);
 

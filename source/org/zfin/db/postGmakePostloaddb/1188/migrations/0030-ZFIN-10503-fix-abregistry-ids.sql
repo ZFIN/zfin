@@ -1,14 +1,18 @@
 --liquibase formatted sql
 --changeset rtaylor:ZFIN-10503-fix-abregistry-ids
 
--- ZFIN-10503: repair Antibody Registry IDs in db_link, 50 fixes.
+-- ZFIN-10503: repair Antibody Registry IDs in db_link, 72 fixes.
 --
---   normalize (2): IDs stored in a non-standard form whose normalized ID is in the registry's bulk
---     export (CC-0, downloaded 2026-11-23): RRID:AB_1603723 -> AB_1603723 (Ab1-tau5), Ab_2763643 -> AB_2763643 (Ab1-wbp11).
---   replace (48): IDs the registry retired when it consolidated records. Each replacement is the
---     record whose registry comment names the old ID ("Consolidation 6/2023: AB_572253", "consolidated with AB_528173"),
---     found with the registry's search API on 2026-11-23, with a single claimant, the replacement present in the export,
---     and not already on a different ZFIN antibody.
+--   normalize (2): IDs stored in a non-standard form whose normalized ID is in the registry's bulk export
+--     (CC-0, downloaded 2026-11-23): RRID:AB_1603723 -> AB_1603723 (Ab1-tau5), Ab_2763643 -> AB_2763643 (Ab1-wbp11).
+--   replace (70): IDs the registry retired when it consolidated records, in two groups:
+--     48 from the registry's comments (2026-11-23): the replacement is the record whose comment names the old ID
+--       ("Consolidation 6/2023: AB_572253", "consolidated with AB_528173"), found with the registry's search API, with a
+--       single claimant, the replacement present in the export, and not already on a different ZFIN antibody.
+--     22 from the registry's RRID resolver (2026-11-30), which redirects the retired ID to a current one. Same checks:
+--       the replacement is in the export and not on a different ZFIN antibody. (Two other resolver redirects were left
+--       out: ZDB-ATB-081002-33 zns-1 AB_10013792 -> AB_10013790, already on ZDB-ATB-081002-31, and
+--       ZDB-ATB-230519-4 Ab2-pycard AB_2885200 -> AB_2490440, which is not in the export.)
 -- Dead IDs with no such replacement are NOT changed here; they are on the curator review list.
 --
 -- Each fix updates dblink_acc_num in place (nothing references these db_links; the db_link trigger refreshes
@@ -33,37 +37,58 @@ with fixes(atb, old_id, new_id, kind) as (
            ('ZDB-ATB-090106-1', 'AB_331640', 'AB_331641', 'replace'),
            ('ZDB-ATB-090615-1', 'AB_2200566', 'AB_887805', 'replace'),
            ('ZDB-ATB-090623-3', 'AB_331593', 'AB_2315225', 'replace'),
+           ('ZDB-ATB-090922-1', 'AB_213537', 'AB_11210996', 'replace'),
            ('ZDB-ATB-100108-3', 'AB_331611', 'AB_2314204', 'replace'),
            ('ZDB-ATB-100728-2', 'AB_331675', 'AB_10698742', 'replace'),
+           ('ZDB-ATB-100812-1', 'AB_2261451', 'AB_11213946', 'replace'),
            ('ZDB-ATB-100903-3', 'AB_2109815', 'AB_11212597', 'replace'),
+           ('ZDB-ATB-101013-1', 'AB_310100', 'AB_11212353', 'replace'),
+           ('ZDB-ATB-101216-1', 'AB_94865', 'AB_11213564', 'replace'),
            ('ZDB-ATB-110203-1', 'AB_331440', 'AB_2341188', 'replace'),
+           ('ZDB-ATB-110422-1', 'AB_88410', 'AB_2533990', 'replace'),
            ('ZDB-ATB-110802-2', 'AB_560837', 'AB_560835', 'replace'),
            ('ZDB-ATB-110822-1', 'AB_331790', 'AB_2285392', 'replace'),
+           ('ZDB-ATB-120504-1', 'AB_10013627', 'AB_10698179', 'replace'),
+           ('ZDB-ATB-120720-4', 'AB_10013605', 'AB_10639593', 'replace'),
            ('ZDB-ATB-120726-4', 'AB_836882', 'AB_2616028', 'replace'),
            ('ZDB-ATB-120820-1', 'AB_10013822', 'AB_2341193', 'replace'),
            ('ZDB-ATB-121101-2', 'AB_94235', 'AB_2223041', 'replace'),
+           ('ZDB-ATB-121127-4', 'AB_10013480', 'AB_2334934', 'replace'),
            ('ZDB-ATB-121128-1', 'AB_331534', 'AB_331535', 'replace'),
            ('ZDB-ATB-121128-3', 'AB_10013749', 'AB_10835213', 'replace'),
+           ('ZDB-ATB-121130-1', 'AB_10013751', 'AB_10695642', 'replace'),
            ('ZDB-ATB-121207-4', 'AB_330955', 'AB_823488', 'replace'),
            ('ZDB-ATB-130128-3', 'AB_331169', 'AB_331168', 'replace'),
+           ('ZDB-ATB-130619-2', 'AB_641106', 'AB_10167668', 'replace'),
            ('ZDB-ATB-130717-2', 'AB_2262427', 'AB_330232', 'replace'),
            ('ZDB-ATB-131120-5', 'AB_2269801', 'AB_2269803', 'replace'),
            ('ZDB-ATB-140115-2', 'AB_1031003', 'AB_561053', 'replace'),
+           ('ZDB-ATB-140227-1', 'AB_2291692', 'AB_11213653', 'replace'),
            ('ZDB-ATB-140502-2', 'AB_2314825', 'AB_331783', 'replace'),
+           ('ZDB-ATB-141022-1', 'AB_2188307', 'AB_528466', 'replace'),
            ('ZDB-ATB-141119-3', 'AB_330945', 'AB_330944', 'replace'),
+           ('ZDB-ATB-150403-1', 'AB_94636', 'AB_11212350', 'replace'),
            ('ZDB-ATB-150407-5', 'AB_630834', 'AB_630836', 'replace'),
            ('ZDB-ATB-150721-2', 'AB_915785', 'AB_915783', 'replace'),
            ('ZDB-ATB-150723-2', 'AB_2235073', 'AB_10695739', 'replace'),
            ('ZDB-ATB-150811-1', 'AB_2129572', 'AB_2129575', 'replace'),
            ('ZDB-ATB-150812-1', 'AB_2314371', 'AB_528219', 'replace'),
            ('ZDB-ATB-150929-1', 'AB_823530', 'AB_10205451', 'replace'),
+           ('ZDB-ATB-151118-1', 'AB_310741', 'AB_11213931', 'replace'),
            ('ZDB-ATB-160224-1', 'AB_2085876', 'AB_2561044', 'replace'),
+           ('ZDB-ATB-160314-2', 'AB_310619', 'AB_11212297', 'replace'),
            ('ZDB-ATB-160314-4', 'AB_10099880', 'AB_310342', 'replace'),
            ('ZDB-ATB-160511-1', 'AB_10830895', 'AB_330947', 'replace'),
+           ('ZDB-ATB-160516-1', 'AB_91192', 'AB_11212404', 'replace'),
            ('ZDB-ATB-161110-3', 'AB_11178381', 'AB_11179085', 'replace'),
+           ('ZDB-ATB-161207-4', 'AB_211868', 'AB_10685458', 'replace'),
            ('ZDB-ATB-161219-1', 'AB_329836', 'AB_10694066', 'replace'),
            ('ZDB-ATB-161219-3', 'AB_2163703', 'AB_330855', 'replace'),
            ('ZDB-ATB-170109-3', 'AB_329920', 'AB_10694844', 'replace'),
+           ('ZDB-ATB-170109-7', 'AB_1977343', 'AB_11215286', 'replace'),
+           ('ZDB-ATB-170125-1', 'AB_11212369', 'AB_2109645', 'replace'),
+           ('ZDB-ATB-170505-1', 'AB_1587425', 'AB_11211993', 'replace'),
+           ('ZDB-ATB-170628-5', 'AB_2532240', 'AB_10374492', 'replace'),
            ('ZDB-ATB-170703-1', 'AB_1903925', 'AB_1903923', 'replace'),
            ('ZDB-ATB-170703-4', 'AB_1549596', 'AB_10695860', 'replace'),
            ('ZDB-ATB-171009-3', 'AB_659829', 'AB_10698601', 'replace'),
@@ -71,7 +96,8 @@ with fixes(atb, old_id, new_id, kind) as (
            ('ZDB-ATB-180118-1', 'AB_331667', 'AB_10692100', 'replace'),
            ('ZDB-ATB-180327-4', 'AB_2074655', 'AB_331460', 'replace'),
            ('ZDB-ATB-180913-1', 'AB_2231885', 'AB_2262884', 'replace'),
-           ('ZDB-ATB-190416-1', 'AB_1080574', 'AB_611880', 'replace')
+           ('ZDB-ATB-190416-1', 'AB_1080574', 'AB_611880', 'replace'),
+           ('ZDB-ATB-220815-1', 'AB_91720', 'AB_11212936', 'replace')
 ),
 note_author(person_zdb_id) as (
     values ('ZDB-PERS-210917-1')
