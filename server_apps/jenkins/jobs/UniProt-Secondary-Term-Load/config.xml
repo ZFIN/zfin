@@ -51,6 +51,12 @@
           <defaultValue>false</defaultValue>
           <trim>true</trim>
         </hudson.model.BooleanParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>ACTION_SIZE_ERROR_THRESHOLD</name>
+          <description>Safety limit: the load stops without changing anything if it plans more than this many actions. Raise it for a release that is legitimately large, e.g. a big InterPro release (ZFIN-10619). Blank means the built-in default, 30000.</description>
+          <defaultValue>30000</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
       </parameterDefinitions>
     </hudson.model.ParametersDefinitionProperty>
   </properties>
@@ -81,7 +87,8 @@ cd $SOURCEROOT
 # environment, not this shell's. See ZFIN-10344.
 gradle uniprotSecondaryTermLoadTask \
     -DLOAD_INTERPRO2GO_EC2GO=$LOAD_INTERPRO2GO_EC2GO \
-    -DLOAD_KW2GO=$LOAD_KW2GO
+    -DLOAD_KW2GO=$LOAD_KW2GO \
+    -DACTION_SIZE_ERROR_THRESHOLD=$ACTION_SIZE_ERROR_THRESHOLD
         ]]>
       </command>
     </hudson.tasks.Shell>

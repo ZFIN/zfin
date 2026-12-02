@@ -196,12 +196,12 @@ public class UniprotSecondaryTermLoadTask extends AbstractScriptWrapper {
 
             writeActionsToFile(container);
 
-            String overrideEnv = System.getenv("ACTION_SIZE_ERROR_THRESHOLD");
-            long overrideThreshold = overrideEnv == null ? ACTION_SIZE_ERROR_THRESHOLD : Long.parseLong(overrideEnv);
-            if (pipeline.getActions().size() > overrideThreshold) {
+            long threshold = actionSizeErrorThreshold();
+            log.info("Action threshold: " + threshold + ".");
+            if (pipeline.getActions().size() > threshold) {
                 log.error("Too many actions created: " + pipeline.getActions().size() + " actions created.");
-                log.error("Threshold set to: " + ACTION_SIZE_ERROR_THRESHOLD);
-                log.error("Override threshold with environment variable: ACTION_SIZE_ERROR_THRESHOLD");
+                log.error("Threshold set to: " + threshold);
+                log.error("Raise it with the job parameter (or system property / environment variable) ACTION_SIZE_ERROR_THRESHOLD.");
                 log.error("Exiting script in case this is due to an error.");
                 System.exit(1);
             }
@@ -370,6 +370,25 @@ public class UniprotSecondaryTermLoadTask extends AbstractScriptWrapper {
      */
     private boolean loadKeyword2Go() {
         return envFlagDefaultTrue("LOAD_KW2GO");
+    }
+
+    /**
+     * The action-count safety limit: the ACTION_SIZE_ERROR_THRESHOLD system property (the Jenkins
+     * job parameter, forwarded by console.gradle), else the environment variable, else the default.
+     */
+    private long actionSizeErrorThreshold() {
+        String value = System.getProperty("ACTION_SIZE_ERROR_THRESHOLD");
+        if (StringUtils.isEmptyTrim(value)) {
+            value = System.getenv("ACTION_SIZE_ERROR_THRESHOLD");
+        }
+        if (StringUtils.isEmptyTrim(value)) {
+            return ACTION_SIZE_ERROR_THRESHOLD;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("ACTION_SIZE_ERROR_THRESHOLD must be a whole number, got: " + value);
+        }
     }
 
     /**

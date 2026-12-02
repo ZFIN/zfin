@@ -106,6 +106,8 @@ task uniprotSecondaryTermLoadTask(type: JavaExec) {
     // gradle daemon's environment, not the invoking shell's. Unset = "" = the task's default (on).
     systemProperty "LOAD_INTERPRO2GO_EC2GO", System.getProperty("LOAD_INTERPRO2GO_EC2GO", "")
     systemProperty "LOAD_KW2GO", System.getProperty("LOAD_KW2GO", "")
+    // ZFIN-10619: the action-count safety limit, a job parameter. Unset = "" = the task's default.
+    systemProperty "ACTION_SIZE_ERROR_THRESHOLD", System.getProperty("ACTION_SIZE_ERROR_THRESHOLD", "")
 }
 
 task ncbiMatchThroughEnsemblTask(type: JavaExec) {
