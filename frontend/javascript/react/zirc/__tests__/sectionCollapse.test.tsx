@@ -73,4 +73,43 @@ describe('collapsible mutation sections', () => {
             h.cleanupFetch();
         }
     });
+
+    // --- ZFIN-10633: a box around each collapsible section ---
+
+    it('draws a box around a collapsible section, heading included', () => {
+        const h = section({ idPrefix: 'mutation-1', collapsibleSections: true });
+        try {
+            const sec = document.getElementById('mutation-1-genes');
+            assert.ok(sec, 'section should render');
+            assert.ok(sec!.classList.contains('border'), sec!.className);
+            assert.ok(sec!.classList.contains('rounded'), sec!.className);
+            assert.ok(sec!.contains(document.getElementById('mutation-1-genes-heading')),
+                'the heading sits inside the box');
+            assert.ok(sec!.contains(body()), 'the body sits inside the box');
+        } finally {
+            h.cleanupFetch();
+        }
+    });
+
+    it('keeps the box when collapsed', () => {
+        const h = section({ idPrefix: 'mutation-1', collapsibleSections: true });
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Collapse Genes' }));
+            const sec = document.getElementById('mutation-1-genes');
+            assert.ok(sec!.classList.contains('border'), 'collapsed section keeps its box');
+        } finally {
+            h.cleanupFetch();
+        }
+    });
+
+    it('does not box the submission\'s own sections', () => {
+        const h = section({ idPrefix: 'mutation-1' });
+        try {
+            const sec = document.getElementById('mutation-1-genes');
+            assert.ok(sec, 'section should render');
+            assert.equal(sec!.classList.contains('border'), false, sec!.className);
+        } finally {
+            h.cleanupFetch();
+        }
+    });
 });
