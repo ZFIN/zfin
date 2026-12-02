@@ -12,6 +12,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
@@ -74,7 +75,19 @@ public class LineSubmission implements Serializable {
     private String paternalBackground;
 
     @Column(name = "ls_background_changeable")
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     private Boolean backgroundChangeable;
+
+    /**
+     * Set only alongside a NULL {@link #backgroundChangeable} (DB CHECK constraint).
+     * Read and written through {@link #getBackgroundChangeable()} /
+     * {@link #setBackgroundChangeable} so the pair cannot drift apart.
+     */
+    @Column(name = "ls_background_changeable_unknown", nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private boolean backgroundChangeableUnknown;
 
     @Column(name = "ls_background_change_concerns")
     private String backgroundChangeConcerns;
@@ -189,4 +202,13 @@ public class LineSubmission implements Serializable {
                 .orElse(null);
     }
 
+    /** Background changeable: yes / no / unknown, or {@code null} when unanswered (ZFIN-10636). */
+    public YesNoUnknown getBackgroundChangeable() {
+        return YesNoUnknown.fromColumns(backgroundChangeable, backgroundChangeableUnknown);
+    }
+
+    public void setBackgroundChangeable(YesNoUnknown answer) {
+        this.backgroundChangeable = answer == null ? null : answer.asBoolean();
+        this.backgroundChangeableUnknown = answer == YesNoUnknown.UNKNOWN;
+    }
 }

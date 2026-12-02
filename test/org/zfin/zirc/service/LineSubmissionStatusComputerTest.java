@@ -5,6 +5,7 @@ import org.zfin.marker.Marker;
 import org.zfin.zirc.entity.Gene;
 import org.zfin.zirc.entity.LineSubmission;
 import org.zfin.zirc.entity.Mutation;
+import org.zfin.zirc.entity.YesNoUnknown;
 import org.zfin.zirc.service.LineSubmissionStatusComputer.FieldStatus;
 import org.zfin.zirc.service.LineSubmissionStatusComputer.FieldStatusResult;
 
@@ -99,24 +100,40 @@ public class LineSubmissionStatusComputerTest {
     public void concerns_appliesOnlyWhenBackgroundNotChangeable() {
         // changeable=true → concerns N/A, no entry
         LineSubmission s1 = new LineSubmission();
-        s1.setBackgroundChangeable(Boolean.TRUE);
+        s1.setBackgroundChangeable(YesNoUnknown.YES);
         s1.setBackgroundChangeConcerns(null);
         FieldStatusResult r1 = LineSubmissionStatusComputer.compute(s1);
         assertFalse(r1.byField().containsKey("backgroundChangeConcerns"));
 
         // changeable=false, concerns empty → COMPLETE (concerns is optional)
         LineSubmission s2 = new LineSubmission();
-        s2.setBackgroundChangeable(Boolean.FALSE);
+        s2.setBackgroundChangeable(YesNoUnknown.NO);
         s2.setBackgroundChangeConcerns(null);
         FieldStatusResult r2 = LineSubmissionStatusComputer.compute(s2);
         assertEquals(FieldStatus.COMPLETE, r2.byField().get("backgroundChangeConcerns"));
 
         // changeable=false, concerns filled → COMPLETE
         LineSubmission s3 = new LineSubmission();
-        s3.setBackgroundChangeable(Boolean.FALSE);
+        s3.setBackgroundChangeable(YesNoUnknown.NO);
         s3.setBackgroundChangeConcerns("some concern");
         FieldStatusResult r3 = LineSubmissionStatusComputer.compute(s3);
         assertEquals(FieldStatus.COMPLETE, r3.byField().get("backgroundChangeConcerns"));
+
+        // changeable=unknown → concerns N/A, like Yes (ZFIN-10636)
+        LineSubmission s4 = new LineSubmission();
+        s4.setBackgroundChangeable(YesNoUnknown.UNKNOWN);
+        s4.setBackgroundChangeConcerns(null);
+        FieldStatusResult r4 = LineSubmissionStatusComputer.compute(s4);
+        assertFalse(r4.byField().containsKey("backgroundChangeConcerns"));
+    }
+
+    @Test
+    public void backgroundChangeable_unknownCountsAsAnswered() {
+        // ZFIN-10636: Unknown is an answer, so the required field is not Missing.
+        LineSubmission s = new LineSubmission();
+        s.setBackgroundChangeable(YesNoUnknown.UNKNOWN);
+        FieldStatusResult r = LineSubmissionStatusComputer.compute(s);
+        assertEquals(FieldStatus.COMPLETE, r.byField().get("backgroundChangeable"));
     }
 
     // ─── compute(): mixed — required missing + optional empty → MISSING ────
@@ -128,7 +145,7 @@ public class LineSubmissionStatusComputerTest {
         LineSubmission s = new LineSubmission();
         s.setMaternalBackground("AB");
         s.setPaternalBackground(null);
-        s.setBackgroundChangeable(Boolean.TRUE);
+        s.setBackgroundChangeable(YesNoUnknown.YES);
         FieldStatusResult r = LineSubmissionStatusComputer.compute(s);
         assertEquals(FieldStatus.COMPLETE, r.byField().get("maternalBackground"));
         assertEquals(FieldStatus.MISSING, r.byField().get("paternalBackground"));
@@ -155,7 +172,7 @@ public class LineSubmissionStatusComputerTest {
         s.setPreviousNames(new String[]{"old name"});
         s.setMaternalBackground("AB");
         s.setPaternalBackground("TU");
-        s.setBackgroundChangeable(Boolean.TRUE);
+        s.setBackgroundChangeable(YesNoUnknown.YES);
         s.setSingleAllelic(Boolean.TRUE);
         s.setHusbandryInfo("standard");
         s.setUnreportedFeaturesDetails("none");

@@ -6,6 +6,7 @@ import org.zfin.zirc.entity.LineSubmission;
 import org.zfin.zirc.entity.LineSubmissionPerson;
 import org.zfin.zirc.entity.LineSubmissionRole;
 import org.zfin.zirc.entity.Mutation;
+import org.zfin.zirc.entity.YesNoUnknown;
 
 import java.text.SimpleDateFormat;
 import java.util.Comparator;
@@ -22,7 +23,8 @@ public record LineSubmissionDTO(
         Boolean singleAllelic,
         String maternalBackground,
         String paternalBackground,
-        Boolean backgroundChangeable,
+        // Yes / No / Unknown (ZFIN-10636); null is "unanswered".
+        YesNoUnknown backgroundChangeable,
         String backgroundChangeConcerns,
         String unreportedFeaturesDetails,
         String husbandryInfo,
