@@ -1,10 +1,14 @@
 --liquibase formatted sql
 --changeset rtaylor:ZFIN-10503-fix-abregistry-ids
 
--- ZFIN-10503: repair Antibody Registry IDs in db_link, 92 fixes.
+-- ZFIN-10503: repair Antibody Registry IDs in db_link, 98 fixes and 2 deletions of empty links.
 --
---   normalize (2): IDs stored in a non-standard form whose normalized ID is in the registry's bulk export
+--   normalize (6): IDs stored in a non-standard form whose normalized ID is in the registry's bulk export
 --     (CC-0, downloaded 2026-11-23): RRID:AB_1603723 -> AB_1603723 (Ab1-tau5), Ab_2763643 -> AB_2763643 (Ab1-wbp11).
+--     Plus 4 bare numbers whose AB_ record exists and matches the ZFIN antibody (checked 2026-12-02, approved by the
+--       developer 2026-12-02): 2838892, 2838894 and 2838897 (Ab1-H3k4me1, Ab1-H3k4me3, Ab1-H3K9me3, Affinity
+--       Biosciences DF6933, DF6935, DF6938) and 10650682 (Ab1-sbds, Santa Cruz sc-271600). Ab1-sbds already has
+--       AB_10650682, so its bare-number link is removed ("duplicate" below). The antibody page hides bare numbers.
 --   replace (90): IDs the registry retired when it consolidated records, in three groups:
 --     48 from the registry's comments (2026-11-23): the replacement is the record whose comment names the old ID
 --       ("Consolidation 6/2023: AB_572253", "consolidated with AB_528173"), found with the registry's search API, with a
@@ -21,9 +25,24 @@
 --       AB_2156887 -> AB_10693595, already on ZDB-ATB-200317-1 Ab1-pabp1 (possible duplicate antibodies; for curators).
 -- Dead IDs with no such replacement are NOT changed here; they are on the curator review list.
 --
+-- Also, 2 catalog numbers stored as the registry ID, replaced by the registry record for that catalog number (kind
+-- "catalog"; checked against the registry 2026-12-02, approved by the developer): ZDB-ATB-230822-9 Ab1-phlpp2
+-- 25244-1-AP -> AB_2879985 (Proteintech 25244-1-AP, "PHLPPL antibody"; ZFIN supplier Proteintech) and ZDB-ATB-210715-2
+-- AB4-eif2a #9722 -> AB_2230924 (Cell Signaling Technology 9722, "eIF2 alpha Antibody"; consolidates AB_10695409).
+-- Neither new ID, nor AB_10695409, is on another ZFIN antibody.
+--
+-- Also deletes two ABRegistry db_links whose accession is an empty string (approved by the developer 2026-12-02):
+-- ZDB-DBLINK-250708-3 on ZDB-ATB-250630-1 Ab1-zfhx4 and ZDB-DBLINK-250807-1 on ZDB-ATB-100810-4 Ab2-calb2, each with
+-- a data_note: "Removed an empty Antibody registry ID. Automatically fixed as part of ZFIN-10503."
+--
+-- After the fixes, adds a validation rule for ABRegistry accessions (^AB_[0-9]+$) to
+-- foreign_db_contains_validation_rule (ZFIN-8801), so the generic add-link and the sequence validation report cover
+-- registry IDs too. Existing links that fail it are the curator-list leftovers.
+--
 -- Each fix updates dblink_acc_num in place (nothing references these db_links; the db_link trigger refreshes
 -- dblink_acc_num_display) and adds a data_note on the antibody, authored by ZDB-PERS-210917-1 (see "note_author"
 -- below), in the form the curator used for Ab1-npy, saying the fix was automatic:
+--   catalog:    Changed Antibody registry ID from X (a catalog number) to Y. Automatically fixed as part of ZFIN-10503.
 --   normalize:  Changed Antibody registry ID from X to Y. Automatically fixed as part of ZFIN-10503.
 --   replace:    Changed Antibody registry ID from X to Y (consolidated by the Antibody Registry). Automatically fixed as part of ZFIN-10503.
 --   duplicate:  Removed Antibody registry ID X; the antibody already has Y. Automatically fixed as part of ZFIN-10503.
@@ -34,6 +53,12 @@
 with fixes(atb, old_id, new_id, kind) as (
     values ('ZDB-ATB-260515-1', 'RRID:AB_1603723', 'AB_1603723', 'normalize'),
            ('ZDB-ATB-261006-1', 'Ab_2763643', 'AB_2763643', 'normalize'),
+           ('ZDB-ATB-250210-1', '2838892', 'AB_2838892', 'normalize'),
+           ('ZDB-ATB-250210-2', '2838894', 'AB_2838894', 'normalize'),
+           ('ZDB-ATB-250210-3', '2838897', 'AB_2838897', 'normalize'),
+           ('ZDB-ATB-220428-1', '10650682', 'AB_10650682', 'normalize'),
+           ('ZDB-ATB-230822-9', '25244-1-AP', 'AB_2879985', 'catalog'),
+           ('ZDB-ATB-210715-2', '#9722', 'AB_2230924', 'catalog'),
            ('ZDB-ATB-081008-9', 'AB_10013664', 'AB_10013661', 'replace'),
            ('ZDB-ATB-081120-1', 'AB_2288840', 'AB_330337', 'replace'),
            ('ZDB-ATB-081120-3', 'AB_330329', 'AB_330330', 'replace'),
@@ -146,6 +171,9 @@ add_note as (
            case when t.already_has_new
                 then 'Removed Antibody registry ID ' || t.old_id || '; the antibody already has ' || t.new_id
                      || '. Automatically fixed as part of ZFIN-10503.'
+                when t.kind = 'catalog'
+                then 'Changed Antibody registry ID from ' || t.old_id || ' (a catalog number) to ' || t.new_id
+                     || '. Automatically fixed as part of ZFIN-10503.'
                 when t.kind = 'replace'
                 then 'Changed Antibody registry ID from ' || t.old_id || ' to ' || t.new_id
                      || ' (consolidated by the Antibody Registry). Automatically fixed as part of ZFIN-10503.'
@@ -166,6 +194,37 @@ update db_link d
  where d.dblink_zdb_id = t.dblink_zdb_id
    and not t.already_has_new;
 
+-- Empty ABRegistry links: guarded on the db_link id, the foreign_db_contains and the empty value.
+with empties(dblink_zdb_id) as (
+    values ('ZDB-DBLINK-250708-3'), ('ZDB-DBLINK-250807-1')
+),
+todo_empty as (
+    select d.dblink_zdb_id, d.dblink_linked_recid as atb
+      from empties e
+      join db_link d on d.dblink_zdb_id = e.dblink_zdb_id
+     where trim(d.dblink_acc_num) = ''
+       and d.dblink_fdbcont_zdb_id = 'ZDB-FDBCONT-190723-1'
+),
+add_note_empty as (
+    insert into data_note (dnote_zdb_id, dnote_data_zdb_id, dnote_curator_zdb_id, dnote_date, dnote_text)
+    select get_id_and_insert_active_data('DNOTE'), t.atb, 'ZDB-PERS-210917-1', now(),
+           'Removed an empty Antibody registry ID. Automatically fixed as part of ZFIN-10503.'
+      from todo_empty t
+    returning 1
+)
+delete from zdb_active_data
+ where zactvd_zdb_id in (select dblink_zdb_id from todo_empty);
+
+insert into foreign_db_contains_validation_rule
+    (fdbcvr_rule_name, fdbcvr_rule_description, fdbcvr_rule_reference_url, fdbcvr_rule_pattern, fdbcvr_fdbcont_zdb_id)
+select 'ABRegistry',
+       'Antibody Registry IDs are AB_ followed by digits, e.g. AB_2838892 (the RRID without its RRID: prefix).',
+       'https://zfin.atlassian.net/wiki/spaces/doc/pages/5266079747/Validation+Rules+for+Foreign+DB+Accessions',
+       '^AB_[0-9]+$',
+       'ZDB-FDBCONT-190723-1'
+ where not exists (select 1 from foreign_db_contains_validation_rule where fdbcvr_fdbcont_zdb_id = 'ZDB-FDBCONT-190723-1');
+--rollback delete from foreign_db_contains_validation_rule where fdbcvr_fdbcont_zdb_id = 'ZDB-FDBCONT-190723-1' and fdbcvr_rule_name = 'ABRegistry';
+
 -- Rollback works from the notes, which carry the old and new IDs: recreate links that were deleted as duplicates,
 -- put updated links back, then remove the notes.
 --rollback insert into db_link (dblink_zdb_id, dblink_linked_recid, dblink_acc_num, dblink_fdbcont_zdb_id)
@@ -173,7 +232,11 @@ update db_link d
 --rollback   from data_note n
 --rollback   join db_link nl on nl.dblink_linked_recid = n.dnote_data_zdb_id and nl.dblink_acc_num = substring(n.dnote_text from 'already has (AB_[0-9]+)')
 --rollback  where n.dnote_text like 'Removed Antibody registry ID %Automatically fixed as part of ZFIN-10503.';
---rollback update db_link d set dblink_acc_num = substring(n.dnote_text from 'from ([^ ]+) to ')
+--rollback insert into db_link (dblink_zdb_id, dblink_linked_recid, dblink_acc_num, dblink_fdbcont_zdb_id)
+--rollback select get_id_and_insert_active_data('DBLINK'), n.dnote_data_zdb_id, '', 'ZDB-FDBCONT-190723-1'
+--rollback   from data_note n
+--rollback  where n.dnote_text = 'Removed an empty Antibody registry ID. Automatically fixed as part of ZFIN-10503.';
+--rollback update db_link d set dblink_acc_num = substring(n.dnote_text from 'from ([^ ]+) (?:\(a catalog number\) )?to ')
 --rollback   from data_note n
 --rollback  where n.dnote_text like 'Changed Antibody registry ID from %Automatically fixed as part of ZFIN-10503.'
 --rollback    and d.dblink_linked_recid = n.dnote_data_zdb_id and d.dblink_acc_num = substring(n.dnote_text from ' to (AB_[0-9]+)');
