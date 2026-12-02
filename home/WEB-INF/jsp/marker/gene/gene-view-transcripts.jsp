@@ -14,7 +14,9 @@
 
 <z:section title="Older or Archived Transcripts (GRCz11)">
     <c:if test="${!empty formBean.relatedTranscriptDisplay.gbrowseImage}">
-        <zfin-gbrowse:genomeBrowserImageComponent image="${formBean.relatedTranscriptDisplay.gbrowseImage}" />
+        <div style="padding-bottom: 20px;">
+            <zfin-gbrowse:genomeBrowserImageComponent image="${formBean.relatedTranscriptDisplay.gbrowseImage}" />
+        </div>
     </c:if>
     <zfin2:markerTranscriptDataTable transcripts="${formBean.relatedTranscriptDisplay.archivedTranscripts}" showAssembly="true"/>
 </z:section>
