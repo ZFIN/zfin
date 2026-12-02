@@ -3,8 +3,6 @@ package org.zfin.sequence.service;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.zfin.sequence.gff.Assembly;
-import org.zfin.sequence.gff.AssemblyDAO;
 import org.zfin.Species;
 import org.zfin.framework.HibernateUtil;
 import org.zfin.genomebrowser.GenomeBrowserTrack;
@@ -111,10 +109,6 @@ public class TranscriptService {
         RelatedTranscriptDisplay rtd = new RelatedTranscriptDisplay();
         rtd.setGene(gene);
         Set<RelatedMarker> relatedTranscripts = getRelatedTranscripts(gene);
-        rtd.setCurrentAssemblyNames(new AssemblyDAO().findAllSortedAssemblies().stream()
-            .filter(Assembly::isCurrent)
-            .map(Assembly::getName)
-            .toList());
 
         for (RelatedMarker rm : relatedTranscripts) {
             Transcript transcript = convertMarkerToTranscript(rm.getMarker());

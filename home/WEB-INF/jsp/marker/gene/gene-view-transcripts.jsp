@@ -6,17 +6,16 @@
     <zfin2:genomeBrowsersAttributeListItem locations="${formBean.transcriptLocations}" />
 </z:attributeList>
 
-<c:if test="${!empty formBean.relatedTranscriptDisplay.gbrowseImage}">
-    <zfin-gbrowse:genomeBrowserImageComponent image="${formBean.relatedTranscriptDisplay.gbrowseImage}" />
-</c:if>
-
 <c:if test="${!empty formBean.relatedTranscriptDisplay.currentTranscripts}">
-    <z:section title="Current Ensembl Transcripts (${formBean.relatedTranscriptDisplay.currentAssembliesDisplay})">
+    <z:section title="Current Ensembl Transcripts (GRCz12ab and GRCz12tu)">
         <zfin2:markerCurrentTranscriptDataTable transcripts="${formBean.relatedTranscriptDisplay.currentTranscripts}"/>
     </z:section>
 </c:if>
 
 <z:section title="Older or Archived Transcripts (GRCz11)">
+    <c:if test="${!empty formBean.relatedTranscriptDisplay.gbrowseImage}">
+        <zfin-gbrowse:genomeBrowserImageComponent image="${formBean.relatedTranscriptDisplay.gbrowseImage}" />
+    </c:if>
     <zfin2:markerTranscriptDataTable transcripts="${formBean.relatedTranscriptDisplay.archivedTranscripts}" showAssembly="true"/>
 </z:section>
 
