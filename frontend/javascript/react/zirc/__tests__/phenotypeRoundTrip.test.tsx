@@ -81,9 +81,10 @@ describe('phenotype form round trip', () => {
     });
 
     it('renders the timing values', () => {
+        // 48 and 72 hpf are whole days, so the row opens in dpf (ZFIN-10632).
         phenotypeForm(SERVED);
-        assert.ok(screen.queryByDisplayValue('48'), 'hpfStart 48 should render');
-        assert.ok(screen.queryByDisplayValue('72'), 'hpfEnd 72 should render');
+        assert.ok(screen.queryByDisplayValue('2'), 'hpfStart 48 should render as 2 dpf');
+        assert.ok(screen.queryByDisplayValue('3'), 'hpfEnd 72 should render as 3 dpf');
     });
 
     it('renders the two dropdowns', () => {
