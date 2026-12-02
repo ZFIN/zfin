@@ -5,8 +5,9 @@
 -- a load_file of the "Ensembl Transcripts" load; the file names its own assembly in each header line
 -- (>ENSDART... cdna GRCz12tu:7:...), so nothing here says which assembly a URL belongs to.
 --
--- GRCz13ab is not listed: Ensembl has not published it yet (GCA_052040795 version 2 is empty). Add its URL as a new
--- load_file row once it is there.
+-- GRCz12tu and GRCz12ab are from Ensembl's 2025_12 release; GRCz13ab (GCA_052040795 version 2) was first published
+-- in 2026_09. Its genes are found through the Ensembl(GRCz13ab) db_links that Load-Ensembl-Mapping adds; until those
+-- exist, its transcripts are reported as NO_GENE and nothing is added for it.
 
 insert into load (ld_name, ld_description)
 select 'Ensembl Transcripts',
@@ -17,7 +18,8 @@ insert into load_file (lf_ld_id, lf_source)
 select ld_id, src
   from load,
        (values ('https://ftp.ebi.ac.uk/pub/ensemblorganisms/GCA/049/306/965/1/ensembl/2025_12/geneset/cdna.fa.bgz'),
-               ('https://ftp.ebi.ac.uk/pub/ensemblorganisms/GCA/052/040/795/1/ensembl/2025_12/geneset/cdna.fa.bgz')) as f(src)
+               ('https://ftp.ebi.ac.uk/pub/ensemblorganisms/GCA/052/040/795/1/ensembl/2025_12/geneset/cdna.fa.bgz'),
+               ('https://ftp.ebi.ac.uk/pub/ensemblorganisms/GCA/052/040/795/2/ensembl/2026_09/geneset/cdna.fa.bgz')) as f(src)
  where ld_name = 'Ensembl Transcripts'
    and not exists (select 1 from load_file where lf_ld_id = ld_id and lf_source = src);
 

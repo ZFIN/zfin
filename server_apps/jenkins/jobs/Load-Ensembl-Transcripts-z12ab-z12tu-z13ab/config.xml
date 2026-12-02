@@ -5,7 +5,7 @@
 
 This is not the GRCz11 transcript load. That one is Update-Length-For-Ensembl-Transcript, which reads the GRCz11 cdna and ncrna files from Ensembl's current_fasta, updates the lengths of the existing GRCz11 ENSDARTs and adds missing ones, naming them <gene symbol>-2xx. This job reads the newer assemblies' files and names each transcript by its ENSDART. The two do not touch each other's transcripts: GRCz11 ENSDARTs (ENSDART00000...) are not in these files.
 
-By default the job downloads the files listed as load_files of the "Ensembl Transcripts" load. Upload a FASTA (.gz / .bgz accepted) to use that instead; it is then logged against the generic manual-upload load_file (upload://manual). The assembly of a file is read from its header lines. GRCz13ab has no file yet: Ensembl has not published it.
+By default the job downloads the files listed as load_files of the "Ensembl Transcripts" load. Upload a FASTA (.gz / .bgz accepted) to use that instead; it is then logged against the generic manual-upload load_file (upload://manual). The assembly of a file is read from its header lines. GRCz13ab transcripts are matched to genes only once Load-Ensembl-Mapping has added its Ensembl(GRCz13ab) gene IDs; until then they are reported as NO_GENE.
 
 Each transcript becomes a marker named by its lower-case ENSDART, with a gene-produces-transcript relationship from the gene that carries the ENSDARG for that assembly (the Ensembl(<assembly>) db_links from Load-Ensembl-Mapping, so run that first), an Ensembl_Trans db_link with the length tied to the assembly, and an attribution to the publication given below. Nothing is deleted or changed, and rerunning adds nothing new.
 
