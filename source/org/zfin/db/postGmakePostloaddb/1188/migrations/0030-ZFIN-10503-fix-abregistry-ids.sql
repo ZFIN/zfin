@@ -1,7 +1,7 @@
 --liquibase formatted sql
 --changeset rtaylor:ZFIN-10503-fix-abregistry-ids
 
--- ZFIN-10503: repair Antibody Registry IDs in db_link, 98 fixes and 2 deletions of empty links.
+-- ZFIN-10503: repair Antibody Registry IDs in db_link, 99 fixes and 4 deletions of links that hold no ID.
 --
 --   normalize (6): IDs stored in a non-standard form whose normalized ID is in the registry's bulk export
 --     (CC-0, downloaded 2026-11-23): RRID:AB_1603723 -> AB_1603723 (Ab1-tau5), Ab_2763643 -> AB_2763643 (Ab1-wbp11).
@@ -31,9 +31,21 @@
 -- AB4-eif2a #9722 -> AB_2230924 (Cell Signaling Technology 9722, "eIF2 alpha Antibody"; consolidates AB_10695409).
 -- Neither new ID, nor AB_10695409, is on another ZFIN antibody.
 --
+-- Also 1 truncated ID (kind "truncated"; checked against the registry 2026-12-02, approved by the developer):
+-- ZDB-ATB-220427-1 Ab12-cdh2 44317 -> AB_444317 (Abcam ab18203, "Rabbit Anti-N Cadherin Polyclonal Antibody"; ZFIN
+-- supplier Abcam plc, aliases ab18203 and "Anti-N Cadherin"). The stored value is the RRID missing its leading 4.
+--
 -- Also deletes two ABRegistry db_links whose accession is an empty string (approved by the developer 2026-12-02):
 -- ZDB-DBLINK-250708-3 on ZDB-ATB-250630-1 Ab1-zfhx4 and ZDB-DBLINK-250807-1 on ZDB-ATB-100810-4 Ab2-calb2, each with
 -- a data_note: "Removed an empty Antibody registry ID. Automatically fixed as part of ZFIN-10503."
+--
+-- And deletes two ABRegistry db_links whose accession is a curator's note, "Catlog no. did not retrieve any record"
+-- (approved by the developer): ZDB-DBLINK-190723-491 on ZDB-ATB-090327-3 Ab1-MLN and ZDB-DBLINK-190723-339 on
+-- ZDB-ATB-090415-3 Ab1-slc2a1a, each with a data_note ('Removed an Antibody registry ID field that held a note ...').
+--
+-- Last, adds the check constraint dblink_abregistry_format_check: an ABRegistry accession must be AB_ and digits.
+-- It is added validated, as the final statement: if any ABRegistry link still fails (say a curator edited one after
+-- the production copy these fixes were checked against), the changeset fails and rolls back instead of leaving a bad row.
 --
 -- After the fixes, adds a validation rule for ABRegistry accessions (^AB_[0-9]+$) to
 -- foreign_db_contains_validation_rule (ZFIN-8801), so the generic add-link and the sequence validation report cover
@@ -42,6 +54,7 @@
 -- Each fix updates dblink_acc_num in place (nothing references these db_links; the db_link trigger refreshes
 -- dblink_acc_num_display) and adds a data_note on the antibody, authored by ZDB-PERS-210917-1 (see "note_author"
 -- below), in the form the curator used for Ab1-npy, saying the fix was automatic:
+--   truncated:  Changed Antibody registry ID from X to Y (the stored ID was missing a digit; matched by catalog number ab18203). Automatically fixed as part of ZFIN-10503.
 --   catalog:    Changed Antibody registry ID from X (a catalog number) to Y. Automatically fixed as part of ZFIN-10503.
 --   normalize:  Changed Antibody registry ID from X to Y. Automatically fixed as part of ZFIN-10503.
 --   replace:    Changed Antibody registry ID from X to Y (consolidated by the Antibody Registry). Automatically fixed as part of ZFIN-10503.
@@ -59,6 +72,7 @@ with fixes(atb, old_id, new_id, kind) as (
            ('ZDB-ATB-220428-1', '10650682', 'AB_10650682', 'normalize'),
            ('ZDB-ATB-230822-9', '25244-1-AP', 'AB_2879985', 'catalog'),
            ('ZDB-ATB-210715-2', '#9722', 'AB_2230924', 'catalog'),
+           ('ZDB-ATB-220427-1', '44317', 'AB_444317', 'truncated'),
            ('ZDB-ATB-081008-9', 'AB_10013664', 'AB_10013661', 'replace'),
            ('ZDB-ATB-081120-1', 'AB_2288840', 'AB_330337', 'replace'),
            ('ZDB-ATB-081120-3', 'AB_330329', 'AB_330330', 'replace'),
@@ -171,6 +185,9 @@ add_note as (
            case when t.already_has_new
                 then 'Removed Antibody registry ID ' || t.old_id || '; the antibody already has ' || t.new_id
                      || '. Automatically fixed as part of ZFIN-10503.'
+                when t.kind = 'truncated'
+                then 'Changed Antibody registry ID from ' || t.old_id || ' to ' || t.new_id
+                     || ' (the stored ID was missing a digit; matched by catalog number ab18203). Automatically fixed as part of ZFIN-10503.'
                 when t.kind = 'catalog'
                 then 'Changed Antibody registry ID from ' || t.old_id || ' (a catalog number) to ' || t.new_id
                      || '. Automatically fixed as part of ZFIN-10503.'
@@ -215,6 +232,27 @@ add_note_empty as (
 delete from zdb_active_data
  where zactvd_zdb_id in (select dblink_zdb_id from todo_empty);
 
+-- ABRegistry links that hold a curator's note instead of an ID: guarded on id, fdbcont and the exact value.
+with notes_as_ids(dblink_zdb_id) as (
+    values ('ZDB-DBLINK-190723-491'), ('ZDB-DBLINK-190723-339')
+),
+todo_note as (
+    select d.dblink_zdb_id, d.dblink_linked_recid as atb
+      from notes_as_ids e
+      join db_link d on d.dblink_zdb_id = e.dblink_zdb_id
+     where d.dblink_acc_num = 'Catlog no. did not retrieve any record'
+       and d.dblink_fdbcont_zdb_id = 'ZDB-FDBCONT-190723-1'
+),
+add_note_note as (
+    insert into data_note (dnote_zdb_id, dnote_data_zdb_id, dnote_curator_zdb_id, dnote_date, dnote_text)
+    select get_id_and_insert_active_data('DNOTE'), t.atb, 'ZDB-PERS-210917-1', now(),
+           'Removed an Antibody registry ID field that held a note ("Catlog no. did not retrieve any record") instead of an ID. Automatically fixed as part of ZFIN-10503.'
+      from todo_note t
+    returning 1
+)
+delete from zdb_active_data
+ where zactvd_zdb_id in (select dblink_zdb_id from todo_note);
+
 insert into foreign_db_contains_validation_rule
     (fdbcvr_rule_name, fdbcvr_rule_description, fdbcvr_rule_reference_url, fdbcvr_rule_pattern, fdbcvr_fdbcont_zdb_id)
 select 'ABRegistry',
@@ -224,6 +262,11 @@ select 'ABRegistry',
        'ZDB-FDBCONT-190723-1'
  where not exists (select 1 from foreign_db_contains_validation_rule where fdbcvr_fdbcont_zdb_id = 'ZDB-FDBCONT-190723-1');
 --rollback delete from foreign_db_contains_validation_rule where fdbcvr_fdbcont_zdb_id = 'ZDB-FDBCONT-190723-1' and fdbcvr_rule_name = 'ABRegistry';
+
+alter table db_link
+  add constraint dblink_abregistry_format_check
+  check (dblink_fdbcont_zdb_id <> 'ZDB-FDBCONT-190723-1' or dblink_acc_num ~ '^AB_[0-9]+$');
+--rollback alter table db_link drop constraint if exists dblink_abregistry_format_check;
 
 -- Rollback works from the notes, which carry the old and new IDs: recreate links that were deleted as duplicates,
 -- put updated links back, then remove the notes.
@@ -236,6 +279,10 @@ select 'ABRegistry',
 --rollback select get_id_and_insert_active_data('DBLINK'), n.dnote_data_zdb_id, '', 'ZDB-FDBCONT-190723-1'
 --rollback   from data_note n
 --rollback  where n.dnote_text = 'Removed an empty Antibody registry ID. Automatically fixed as part of ZFIN-10503.';
+--rollback insert into db_link (dblink_zdb_id, dblink_linked_recid, dblink_acc_num, dblink_fdbcont_zdb_id)
+--rollback select get_id_and_insert_active_data('DBLINK'), n.dnote_data_zdb_id, 'Catlog no. did not retrieve any record', 'ZDB-FDBCONT-190723-1'
+--rollback   from data_note n
+--rollback  where n.dnote_text like 'Removed an Antibody registry ID field that held a note (%Automatically fixed as part of ZFIN-10503.';
 --rollback update db_link d set dblink_acc_num = substring(n.dnote_text from 'from ([^ ]+) (?:\(a catalog number\) )?to ')
 --rollback   from data_note n
 --rollback  where n.dnote_text like 'Changed Antibody registry ID from %Automatically fixed as part of ZFIN-10503.'
