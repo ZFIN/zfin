@@ -240,6 +240,38 @@
       "elements" : [ {
         "options" : {
           "alphabet" : "ACGT",
+          "helpText" : "At least 10 nt directly preceding the variant / transgene in genomic DNA.",
+          "infoHref" : "https://wiki.zfin.org/display/general/Transgene+Insertion+Sequence+Conventions",
+          "multi" : true,
+          "widget" : "nucleotideSequence"
+        },
+        "scope" : "#/properties/fivePrimeFlank",
+        "type" : "Control"
+      }, {
+        "options" : {
+          "alphabet" : "ACGT",
+          "helpText" : "At least 10 nt directly following the variant / transgene in genomic DNA.",
+          "infoHref" : "https://wiki.zfin.org/display/general/Transgene+Insertion+Sequence+Conventions",
+          "multi" : true,
+          "widget" : "nucleotideSequence"
+        },
+        "scope" : "#/properties/threePrimeFlank",
+        "type" : "Control"
+      } ],
+      "rule" : {
+        "condition" : {
+          "schema" : {
+            "enum" : [ "point_mutation", "deletion", "insertion", "indel" ]
+          },
+          "scope" : "#/properties/lesionType"
+        },
+        "effect" : "SHOW"
+      },
+      "type" : "Group"
+    }, {
+      "elements" : [ {
+        "options" : {
+          "alphabet" : "ACGT",
           "helpText" : "At least 20 nt directly preceding the variant / transgene in genomic DNA.",
           "infoHref" : "https://wiki.zfin.org/display/general/Transgene+Insertion+Sequence+Conventions",
           "multi" : true,
@@ -261,7 +293,7 @@
       "rule" : {
         "condition" : {
           "schema" : {
-            "enum" : [ "point_mutation", "deletion", "insertion", "indel", "transgene" ]
+            "enum" : [ "transgene" ]
           },
           "scope" : "#/properties/lesionType"
         },

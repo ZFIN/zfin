@@ -267,4 +267,38 @@ describe('mutagenesis reagent reveals', () => {
         assert.equal(screen.getAllByText(/A \/ C \/ G \/ T only/).length, 2);
         h.cleanupFetch();
     });
+
+    it('asks for 10 nt of flanking sequence on a small variant and 20 on a transgene', async () => {
+        // ZFIN-10634. Same two fields either way; only the help text changes.
+        const cases: Array<[string, number]> = [
+            ['point_mutation', 10], ['deletion', 10], ['insertion', 10],
+            ['indel', 10], ['transgene', 20],
+        ];
+        for (const [lesionType, nt] of cases) {
+            const h = lesionForm({ lesionType });
+            await waitFor(() => {
+                assert.ok(screen.getByLabelText('5′ flanking sequence'), lesionType);
+            });
+            assert.equal(screen.getAllByLabelText('5′ flanking sequence').length, 1,
+                `${lesionType}: the 5′ flank should render once`);
+            assert.equal(screen.getAllByLabelText('3′ flanking sequence').length, 1,
+                `${lesionType}: the 3′ flank should render once`);
+            assert.ok(screen.getByText(new RegExp(`At least ${nt} nt directly preceding`)),
+                `${lesionType}: 5′ help text should ask for ${nt} nt`);
+            assert.ok(screen.getByText(new RegExp(`At least ${nt} nt directly following`)),
+                `${lesionType}: 3′ help text should ask for ${nt} nt`);
+            h.cleanupFetch();
+            cleanup();
+        }
+    });
+
+    it('shows no flanking sequence for an unknown variant', async () => {
+        const h = lesionForm({ lesionType: 'unknown' });
+        await waitFor(() => {
+            assert.ok(document.querySelector('form, table, section'));
+        });
+        assert.equal(screen.queryByLabelText('5′ flanking sequence'), null);
+        assert.equal(screen.queryByLabelText('3′ flanking sequence'), null);
+        h.cleanupFetch();
+    });
 });

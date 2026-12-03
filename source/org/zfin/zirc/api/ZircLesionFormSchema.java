@@ -38,7 +38,8 @@ import java.util.function.Function;
  *   <li><b>Inserted sequence</b> — insertion / indel</li>
  *   <li><b>Transgene</b> — transgene (hasLargeVariant flag here too)</li>
  *   <li><b>Location</b> — point/deletion/insertion/indel/transgene (i.e. everything
- *     except other/unknown). 5'/3' flanking sequences live here.</li>
+ *     except other/unknown). 5'/3' flanking sequences live here; their help
+ *     text asks for 10 nt, or 20 nt on a transgene (ZFIN-10634).</li>
  *   <li><b>Protein-level</b> — point_mutation</li>
  * </ul>
  *
@@ -80,8 +81,14 @@ public final class ZircLesionFormSchema {
             List.of("insertion", "indel");
     private static final List<String> TRANSGENE_TYPES =
             List.of("transgene");
-    private static final List<String> LOCATION_TYPES =
-            List.of("point_mutation", "deletion", "insertion", "indel", "transgene");
+    // Location fields (the 5'/3' flanking sequences) show for these and for
+    // TRANSGENE_TYPES. ZFIN-10634: a small variant needs less flanking
+    // context than a transgene insertion, so the two sets get help text
+    // asking for a different number of nucleotides.
+    private static final List<String> SHORT_FLANK_TYPES =
+            List.of("point_mutation", "deletion", "insertion", "indel");
+    private static final int SHORT_FLANK_NT = 10;
+    private static final int TRANSGENE_FLANK_NT = 20;
     // ZFIN-10380 adds deletion: a deletion can remove residues, so it wants
     // the amino-acid section and the protein-consequence list too.
     // ZFIN-10487 adds insertion and indel, which can add or replace residues;
@@ -226,24 +233,12 @@ public final class ZircLesionFormSchema {
                         new Control("#/properties/hasLargeVariant",
                                 Options.of().withWidget("yesNoRadio"), null)
                 )),
-                groupRevealedFor(LOCATION_TYPES, List.of(
-                        new Control("#/properties/fivePrimeFlank",
-                                Options.of()
-                                        .withWidget("nucleotideSequence")
-                                        .withAlphabet(NUCLEOTIDE_ALPHABET)
-                                        .withHelpText("At least 20 nt directly preceding the variant / transgene in genomic DNA.")
-                                        .withMulti(true)
-                                        .withInfoHref("https://wiki.zfin.org/display/general/Transgene+Insertion+Sequence+Conventions"),
-                                null),
-                        new Control("#/properties/threePrimeFlank",
-                                Options.of()
-                                        .withWidget("nucleotideSequence")
-                                        .withAlphabet(NUCLEOTIDE_ALPHABET)
-                                        .withHelpText("At least 20 nt directly following the variant / transgene in genomic DNA.")
-                                        .withMulti(true)
-                                        .withInfoHref("https://wiki.zfin.org/display/general/Transgene+Insertion+Sequence+Conventions"),
-                                null)
-                )),
+                // The same two flanking Controls in two groups that differ only
+                // in the nucleotide count of their help text (ZFIN-10634).
+                // The lesion type shows exactly one of them; a hidden group
+                // isn't rendered, so the fields never appear twice.
+                groupRevealedFor(SHORT_FLANK_TYPES, flankControls(SHORT_FLANK_NT)),
+                groupRevealedFor(TRANSGENE_TYPES, flankControls(TRANSGENE_FLANK_NT)),
                 // ZFIN-10379 — the curation interface's from > to + position
                 // control, replacing the free-text box that asked curators to
                 // hand-write HGVS. The old mutatedAminoAcids column is left in
@@ -293,6 +288,32 @@ public final class ZircLesionFormSchema {
                                 Options.of().withMulti(true), null)
                 ))
         ));
+    }
+
+    /**
+     * The 5' and 3' flanking sequence Controls, with help text asking for at
+     * least {@code minNt} nucleotides on each side.
+     */
+    private static List<UiSchemaElement> flankControls(int minNt) {
+        return List.of(
+                new Control("#/properties/fivePrimeFlank",
+                        Options.of()
+                                .withWidget("nucleotideSequence")
+                                .withAlphabet(NUCLEOTIDE_ALPHABET)
+                                .withHelpText("At least " + minNt
+                                        + " nt directly preceding the variant / transgene in genomic DNA.")
+                                .withMulti(true)
+                                .withInfoHref("https://wiki.zfin.org/display/general/Transgene+Insertion+Sequence+Conventions"),
+                        null),
+                new Control("#/properties/threePrimeFlank",
+                        Options.of()
+                                .withWidget("nucleotideSequence")
+                                .withAlphabet(NUCLEOTIDE_ALPHABET)
+                                .withHelpText("At least " + minNt
+                                        + " nt directly following the variant / transgene in genomic DNA.")
+                                .withMulti(true)
+                                .withInfoHref("https://wiki.zfin.org/display/general/Transgene+Insertion+Sequence+Conventions"),
+                        null));
     }
 
     /**
