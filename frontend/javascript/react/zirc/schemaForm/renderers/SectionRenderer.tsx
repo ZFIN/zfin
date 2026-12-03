@@ -25,6 +25,10 @@ import { FieldComments } from '../../components/FieldComments';
  * mutation card), a labelled section's heading carries a caret that hides
  * and shows its body. The body stays mounted while collapsed, so an
  * in-progress edit or a nested editor's pending autosave is not dropped.
+ * Those sections are also drawn in a box (ZFIN-10633) so each subsection of
+ * a mutation reads as one unit. The box is the section itself, heading
+ * included, so it shrinks to the heading when collapsed and grows with the
+ * body when expanded.
  */
 function SectionRenderer({
     uischema,
@@ -119,7 +123,7 @@ function SectionRenderer({
         : {};
 
     return (
-        <section className='section' {...sectionProps}>
+        <section className={collapsible ? `section ${BOXED_CLASSES}` : 'section'} {...sectionProps}>
             {label && (
                 <h2 id={headingId} className='heading'>
                     {collapsible && (
@@ -156,6 +160,9 @@ function SectionRenderer({
         </section>
     );
 }
+
+/** Bootstrap utilities for the box around a collapsible section (ZFIN-10633). */
+export const BOXED_CLASSES = 'border rounded px-3 pt-2 pb-1 mb-3';
 
 export const sectionRendererEntry: JsonFormsRendererRegistryEntry = {
     tester: rankWith(10, uiTypeIs('Group')),
