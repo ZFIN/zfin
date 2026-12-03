@@ -229,6 +229,13 @@
                             </td>
                         </tr>
                         <tr>
+                            <td>
+                            </td>
+                            <td>
+                                <a href="/action/devtool/publication-ncbi-links">Publication NCBI Gene / RefSeq Links</a>
+                            </td>
+                        </tr>
+                        <tr>
                             <th>
                                 <b>Database Configuration</b>
                             </th>
