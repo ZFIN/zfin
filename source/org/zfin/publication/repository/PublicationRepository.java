@@ -31,6 +31,7 @@ import org.zfin.publication.presentation.DashboardPublicationList;
 import org.zfin.publication.presentation.PublicationNcbiLink;
 import org.zfin.publication.presentation.PublicationNcbiLinkFacets;
 import org.zfin.publication.presentation.PublicationNcbiLinkFilter;
+import org.zfin.publication.presentation.PublicationWithNcbiLinks;
 import org.zfin.publication.presentation.MetricsByDateBean;
 import org.zfin.publication.presentation.MetricsOnDateBean;
 import org.zfin.publication.presentation.PublicationMetricsFormBean;
@@ -167,7 +168,7 @@ public interface PublicationRepository extends PaginationParameter {
 
     List<Marker> getGenesAndMarkersByPublication(String pubID);
 
-    boolean hasNcbiLinks(String pubID);
+    List<PublicationWithNcbiLinks> getPublicationsWithNcbiLinks();
 
     PublicationNcbiLinkFacets getNcbiLinkFacets(String pubID, PublicationNcbiLinkFilter filter);
 

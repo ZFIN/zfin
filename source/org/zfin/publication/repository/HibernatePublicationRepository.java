@@ -634,22 +634,34 @@ public class HibernatePublicationRepository extends PaginationUtil implements Pu
         return condition == null ? "true" : "(" + condition + ")";
     }
 
-    public boolean hasNcbiLinks(String pubID) {
+    /**
+     * Every publication with NCBI Gene or RefSeq db_links attributed to it, most links first.
+     * Reads all such attributions (about 330k), so it takes a couple of seconds; it backs a
+     * developer page, not a public one.
+     */
+    public List<PublicationWithNcbiLinks> getPublicationsWithNcbiLinks() {
         Set<String> fdbcontIDs = getNcbiLinkTypeByFdbcontID().keySet();
         if (fdbcontIDs.isEmpty()) {
-            return false;
+            return List.of();
         }
         String sql = """
-            select exists (select 1
-                             from record_attribution r
-                             join db_link d on d.dblink_zdb_id = r.recattrib_data_zdb_id
-                            where r.recattrib_source_zdb_id = :pubID
-                              and d.dblink_fdbcont_zdb_id in (:fdbcontIDs))
+            select p.zdb_id, p.title, links.n
+              from (select r.recattrib_source_zdb_id as pub_id, count(*) as n
+                      from db_link d
+                      join record_attribution r on r.recattrib_data_zdb_id = d.dblink_zdb_id
+                     where d.dblink_fdbcont_zdb_id in (:fdbcontIDs)
+                     group by r.recattrib_source_zdb_id) links
+              join publication p on p.zdb_id = links.pub_id
+             order by links.n desc, p.zdb_id
             """;
-        return HibernateUtil.currentSession().createNativeQuery(sql, Boolean.class)
-            .setParameter("pubID", pubID)
+        return HibernateUtil.currentSession().createNativeQuery(sql, Tuple.class)
             .setParameterList("fdbcontIDs", fdbcontIDs)
-            .uniqueResult();
+            .getResultList().stream()
+            .map(row -> new PublicationWithNcbiLinks(
+                row.get(0, String.class),
+                row.get(1, String.class),
+                row.get(2, Number.class).longValue()))
+            .toList();
     }
 
     /**
