@@ -6,8 +6,23 @@
      the mutation details in feature-view.jsp). --%>
 <c:set var="hideLocationLink" value="${empty formBean.feature.affectedGenes || isDeficiency}"/>
 
+<%-- The "Variant N" heading as a shaded bar across the top of its box. Only the variant's own
+     heading: the nested "Effect on ..." section keeps the normal style. --%>
+<style>
+    .variant-box > .heading {
+        margin: -1rem -1rem 0.75rem;
+        padding: 0.5rem 1rem;
+        background-color: #e9eff7;
+        border-bottom: 1px solid #dee2e6;
+        border-radius: 0.25rem 0.25rem 0 0;
+        font-weight: bold;
+    }
+</style>
+
 <c:forEach var="variant" items="${formBean.variantDisplays}">
-    <z:section title="Variant ${variant.variantNumber}" sectionID="variant-${variant.variantNumber}">
+    <%-- A box around each variant, so where one ends and the next begins is plain. --%>
+    <div class="border rounded px-3 pt-3 mb-3">
+    <z:section title="Variant ${variant.variantNumber}" sectionID="variant-${variant.variantNumber}" cssClass="variant-box">
 
         <z:attributeList>
             <z:attributeListItem label="Variant Type">
@@ -36,24 +51,6 @@
             <z:attributeListItem label="Nucleotide Change">
                 <span style="word-wrap: break-word;">${variant.nucleotideChange}</span>
             </z:attributeListItem>
-
-            <z:attributeListItem label="Variant Notes">
-                <z:ifHasData test="${!empty variant.variantNotes}" noDataMessage="None">
-                    <c:forEach var="note" items="${variant.variantNotes}" varStatus="loop">
-                        <div class="${loop.last ? '' : 'mb-2'}">
-                            <zfin2:toggleTextLength
-                                    text="${note.note}"
-                                    idName="${zfn:generateRandomDomID()}"
-                                    shortLength="80"
-                                    section="variants"
-                            />
-                            <div>
-                                <zfin:link entity="${note.publication}"/>
-                            </div>
-                        </div>
-                    </c:forEach>
-                </z:ifHasData>
-            </z:attributeListItem>
         </z:attributeList>
 
         <z:section title="Effect on DNA/cDNA, transcript, protein (from publications)"
@@ -67,12 +64,13 @@
         </z:section>
 
     </z:section>
+    </div>
 </c:forEach>
 
-<%-- Variant notes curated on the feature rather than on one of its variants. --%>
-<c:if test="${!empty formBean.variantNotes}">
-    <z:attributeList>
-        <z:attributeListItem label="Variant Notes">
+<%-- One Variant Notes entry for the whole feature: the notes of type 'variant' curated on it. --%>
+<z:attributeList>
+    <z:attributeListItem label="Variant Notes">
+        <z:ifHasData test="${!empty formBean.variantNotes}" noDataMessage="None">
             <c:forEach var="note" items="${formBean.variantNotes}" varStatus="loop">
                 <div class="${loop.last ? '' : 'mb-2'}">
                     <zfin2:toggleTextLength
@@ -86,6 +84,6 @@
                     </div>
                 </div>
             </c:forEach>
-        </z:attributeListItem>
-    </z:attributeList>
-</c:if>
+        </z:ifHasData>
+    </z:attributeListItem>
+</z:attributeList>

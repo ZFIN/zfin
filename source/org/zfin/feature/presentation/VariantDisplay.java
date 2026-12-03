@@ -4,12 +4,9 @@ import lombok.Getter;
 import lombok.Setter;
 import org.zfin.feature.FeatureGenomicMutationDetail;
 import org.zfin.feature.Variant;
-import org.zfin.feature.VariantNote;
 import org.zfin.infrastructure.PublicationAttribution;
 import org.zfin.mapping.FeatureLocation;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -24,7 +21,6 @@ public class VariantDisplay {
     private final int variantNumber;
     private final String variantType;
     private final String nucleotideChange;
-    private final List<VariantNote> variantNotes;
     private FeatureLocation location;
     private MutationDetailsPresentation mutationDetails;
     private List<PublicationAttribution> dnaChangeAttributions;
@@ -36,9 +32,6 @@ public class VariantDisplay {
         this.variantType = variant.getVariantType() == null ? null : variant.getVariantType().getDisplay();
         FeatureGenomicMutationDetail genomicDetail = variant.getFeatureGenomicMutationDetail();
         this.nucleotideChange = nucleotideChange(genomicDetail);
-        this.variantNotes = genomicDetail == null || genomicDetail.getExternalNotes() == null
-            ? Collections.emptyList()
-            : new ArrayList<>(genomicDetail.getExternalNotes());
     }
 
     /**
