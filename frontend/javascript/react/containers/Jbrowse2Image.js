@@ -120,7 +120,7 @@ const Jbrowse2Image = ({imageUrl, build, chromosome, landmark, color}) => {
     return (
         <div className='position-relative'>
             <div ref={containerRef}>
-                {build && <div><span className='gbrowse-source-label'>Genome Assembly: {build}</span><span className='gbrowse-source-label'>Chromosome: {chromosome}</span></div>}
+                {build && <span className='gbrowse-source-label'>Genome Assembly: {build}<span style={{paddingLeft: '30px'}}>Chromosome: {chromosome}</span></span>}
                 <JBrowseLinearGenomeView viewState={state} />
             </div>
         </div>

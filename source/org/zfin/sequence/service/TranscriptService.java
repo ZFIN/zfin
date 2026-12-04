@@ -119,6 +119,11 @@ public class TranscriptService {
             } else {
                 rm.setDisplayedSequenceDBLinks(transcriptDisplayGroups.stream().filter(transcriptDBLink -> transcriptDBLink.getReferenceDatabase().getForeignDB().getDbName().equals(ForeignDB.AvailableName.ENSEMBL_TRANS)).toList());
             }
+            rm.setAssemblies(rm.getDisplayedSequenceDBLinks().stream()
+                .filter(link -> link.getAssemblies() != null)
+                .flatMap(link -> link.getAssemblies().stream())
+                .distinct()
+                .toList());
             rm.setHasHavanna(transcriptDisplayGroups.stream().anyMatch(transcriptDBLink -> transcriptDBLink.getReferenceDatabase().getForeignDB().getDbName().equals(ForeignDB.AvailableName.VEGA_TRANS)));
             rtd.add(rm);
         }

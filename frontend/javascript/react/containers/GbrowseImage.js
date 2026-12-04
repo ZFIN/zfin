@@ -49,7 +49,7 @@ const GbrowseImage = ({imageUrl, linkUrl, build, chromosome}) => {
     return (
         <div className='position-relative'>
             <div ref={containerRef} style={imageLoaded ? undefined : hiddenStyle}>
-                {build && <div><span className='gbrowse-source-label'>Genome Build: {build}</span><span className='gbrowse-source-label'>Chromosome: {chromosome}</span></div>}
+                {build && <span className='gbrowse-source-label'>Genome Build: {build}<span style={{paddingLeft: '30px'}}>Chromosome: {chromosome}</span></span>}
                 <a href={linkUrl}>
                     <img
                         className='d-block mx-auto mb-3'

@@ -40,6 +40,24 @@ public class RelatedTranscriptDisplay  {
         return TranscriptService.getSortedTranscripts(transcripts, false);
     }
 
+    /** Non-withdrawn transcripts annotated on a current assembly. */
+    public List<RelatedMarker> getCurrentTranscripts() {
+        List<RelatedMarker> all = getNonWithdrawnTranscripts();
+        if (all == null) {
+            return List.of();
+        }
+        return all.stream().filter(RelatedMarker::isOnCurrentAssembly).toList();
+    }
+
+    /** Non-withdrawn transcripts not on a current assembly (the GRCz11 Ensembl set and older). */
+    public List<RelatedMarker> getArchivedTranscripts() {
+        List<RelatedMarker> all = getNonWithdrawnTranscripts();
+        if (all == null) {
+            return null;
+        }
+        return all.stream().filter(rm -> !rm.isOnCurrentAssembly()).toList();
+    }
+
     public List<RelatedMarker> getWithdrawnTranscripts() {
         if (transcripts == null || transcripts.size() == 0) {
             return null;
