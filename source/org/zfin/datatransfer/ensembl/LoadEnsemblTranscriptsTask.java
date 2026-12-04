@@ -106,7 +106,7 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
     public static final String XREF_UPLOAD_PARAMETER = "XREF_UPLOAD";
 
     // The owner and annotation method the GRCz11 load (EnsemblTranscriptFastaReadProcess) uses.
-    static final String OWNER_ZDB_ID = "ZDB-PERS-060413-1";
+    static final String OWNER_ZDB_ID = "ZDB-PERS-210917-1";
     static final String ANNOTATION_METHOD = "Ensembl";
     static final String TU_GENOTYPE = "ZDB-GENO-990623-3";
     static final String AB_GENOTYPE = "ZDB-GENO-960809-7";
