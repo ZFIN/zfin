@@ -15,11 +15,18 @@ import org.zfin.framework.VocabularyTerm;
 import org.zfin.framework.api.SearchResponse;
 import org.zfin.framework.services.VocabularyService;
 import org.zfin.infrastructure.RecordAttribution;
+import org.zfin.marker.Marker;
+import org.zfin.marker.MarkerRelationship;
+import org.zfin.marker.MarkerType;
+import org.zfin.marker.Transcript;
 import org.zfin.marker.TranscriptType;
+import org.zfin.mutant.Genotype;
+import org.zfin.profile.Person;
 import org.zfin.ontology.datatransfer.AbstractScriptWrapper;
 import org.zfin.sequence.ForeignDB;
 import org.zfin.sequence.ForeignDBDataType;
 import org.zfin.sequence.ReferenceDatabase;
+import org.zfin.sequence.TranscriptDBLink;
 import org.zfin.sequence.gff.Assembly;
 import org.zfin.sequence.gff.AssemblyDAO;
 import org.zfin.sequence.load.EnsemblTranscriptFastaReadProcess;
@@ -33,10 +40,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
-import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -309,7 +313,7 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
                 } else if (!input.uploaded()) {
                     xrefUrls.add(xrefUrl(input.source()));
                 }
-                session.doWork(connection -> load(session, connection, fasta, xref, assembly, biotypeTypeIds, report, xrefReport, unmappedBiotypes));
+                load(session, fasta, xref, assembly, biotypeTypeIds, report, xrefReport, unmappedBiotypes);
                 fileSummaries.append("  ").append(report.size() - before).append(" report lines\n");
                 recordRun(session, input, fasta);
             }
@@ -462,8 +466,8 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
         return found;
     }
 
-    private void load(Session session, Connection c, EnsemblTranscriptFastaFile fasta, EnsemblXrefFile xref, String assembly, Map<String, Long> biotypeTypeIds,
-                      List<ReportLine> report, List<XrefLine> xrefReport, Map<String, Integer> unmappedBiotypes) throws SQLException {
+    private void load(Session session, EnsemblTranscriptFastaFile fasta, EnsemblXrefFile xref, String assembly, Map<String, Long> biotypeTypeIds,
+                      List<ReportLine> report, List<XrefLine> xrefReport, Map<String, Integer> unmappedBiotypes) {
         Assembly assemblyEntity = exactlyOne("assembly named " + assembly, () -> {
             SearchResponse<Assembly> found = new AssemblyDAO().findByField("name", assembly);
             if (found != null && found.getResults().size() > 1) {
@@ -509,115 +513,124 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
         Map<String, String> zfinGenes = xref != null ? getMarkerRepository().getGeneAbbreviationsById() : new HashMap<>();
         Set<String> takenNames = getMarkerRepository().getMarkerNamesStartingWith("ensdart");
 
-        try (PreparedStatement newId = c.prepareStatement("select get_id_and_insert_active_data(?)");
-             PreparedStatement insMarker = c.prepareStatement("""
-                     insert into marker (mrkr_zdb_id, mrkr_name, mrkr_abbrev, mrkr_type, mrkr_owner)
-                     values (?, ?, ?, 'TSCRIPT', ?)""");
-             PreparedStatement insTranscript = c.prepareStatement("""
-                     insert into transcript (tscript_mrkr_zdb_id, tscript_type_id, tscript_load_id, tscript_ensdart_id,
-                                             tscript_genotype_zdb_id, tscript_vocab_id)
-                     values (?, ?, ?, ?, ?, ?)""");
-             PreparedStatement insRelationship = c.prepareStatement("""
-                     insert into marker_relationship (mrel_zdb_id, mrel_type, mrel_mrkr_1_zdb_id, mrel_mrkr_2_zdb_id)
-                     values (?, 'gene produces transcript', ?, ?)""");
-             PreparedStatement insDbLink = c.prepareStatement("""
-                     insert into db_link (dblink_linked_recid, dblink_acc_num, dblink_zdb_id, dblink_fdbcont_zdb_id,
-                                          dblink_length, dblink_info)
-                     values (?, ?, ?, ?, ?, ?)""");
-             PreparedStatement insAssembly = c.prepareStatement(
-                     "insert into db_link_assembly (dbla_dblink_zdb_id, dbla_a_pk_id) values (?, ?)");
-             PreparedStatement insAttribution = c.prepareStatement(
-                     "insert into record_attribution (recattrib_data_zdb_id, recattrib_source_zdb_id) values (?, ?)")) {
+        // New transcripts are persisted as entities and flushed in chunks; the session is cleared after each chunk so it does not
+        // grow, and what the loop shares between rows (see References) is fetched again.
+        References refs = new References(session, genotype, geneDatabase, transcriptDatabase, annotationMethod, assemblyEntity);
+        List<String> attributeLater = new ArrayList<>();
+        List<String> assemblyLinkLater = new ArrayList<>();
+        int sinceFlush = 0;
 
-            for (EnsemblTranscriptFastaFile.Entry e : fasta.entries()) {
-                String where = "line " + e.lineNumber() + ": ";
-                String name = e.ensdart().toLowerCase();
-                Long typeId = biotypeTypeIds.get(e.biotype());
-                if (typeId == null) {
-                    unmappedBiotypes.merge(assembly + " " + e.biotype(), 1, Integer::sum);
-                    report.add(new ReportLine(Action.UNMAPPED_BIOTYPE, e.ensdart(), e.ensdarg(), "", assembly,
-                            where + "biotype " + e.biotype() + " has no ZFIN transcript type"));
-                    if (xref != null && genesByEnsdarg.getOrDefault(e.ensdarg(), Set.of()).isEmpty()) {
-                        xrefReport.add(xrefLine(xref, e, assembly, false, zfinGenes, ensdargsByGene));
-                    }
-                    continue;
+        for (EnsemblTranscriptFastaFile.Entry e : fasta.entries()) {
+            String where = "line " + e.lineNumber() + ": ";
+            String name = e.ensdart().toLowerCase();
+            Long typeId = biotypeTypeIds.get(e.biotype());
+            if (typeId == null) {
+                unmappedBiotypes.merge(assembly + " " + e.biotype(), 1, Integer::sum);
+                report.add(new ReportLine(Action.UNMAPPED_BIOTYPE, e.ensdart(), e.ensdarg(), "", assembly,
+                        where + "biotype " + e.biotype() + " has no ZFIN transcript type"));
+                if (xref != null && genesByEnsdarg.getOrDefault(e.ensdarg(), Set.of()).isEmpty()) {
+                    xrefReport.add(xrefLine(xref, e, assembly, false, zfinGenes, ensdargsByGene));
                 }
-                Set<String> genes = genesByEnsdarg.getOrDefault(e.ensdarg(), Set.of());
-                if (genes.isEmpty()) {
-                    report.add(new ReportLine(Action.NO_GENE, e.ensdart(), e.ensdarg(), "", assembly,
-                            where + "no gene carries " + e.ensdarg() + " for " + assembly));
-                    if (xref != null) {
-                        xrefReport.add(xrefLine(xref, e, assembly, typeId != null, zfinGenes, ensdargsByGene));
-                    }
-                    continue;
+                continue;
+            }
+            Set<String> genes = genesByEnsdarg.getOrDefault(e.ensdarg(), Set.of());
+            if (genes.isEmpty()) {
+                report.add(new ReportLine(Action.NO_GENE, e.ensdart(), e.ensdarg(), "", assembly,
+                        where + "no gene carries " + e.ensdarg() + " for " + assembly));
+                if (xref != null) {
+                    xrefReport.add(xrefLine(xref, e, assembly, typeId != null, zfinGenes, ensdargsByGene));
                 }
-                if (genes.size() > 1) {
-                    report.add(new ReportLine(Action.AMBIGUOUS_GENE, e.ensdart(), e.ensdarg(), String.join(" ", genes), assembly,
-                            where + e.ensdarg() + " is on " + genes.size() + " genes"));
-                    continue;
-                }
-                String gene = genes.iterator().next();
+                continue;
+            }
+            if (genes.size() > 1) {
+                report.add(new ReportLine(Action.AMBIGUOUS_GENE, e.ensdart(), e.ensdarg(), String.join(" ", genes), assembly,
+                        where + e.ensdarg() + " is on " + genes.size() + " genes"));
+                continue;
+            }
+            String gene = genes.iterator().next();
 
-                String transcript = transcriptByEnsdart.get(e.ensdart());
-                boolean created = transcript == null;
-                boolean changed = false;
-                if (created) {
-                    if (takenNames.contains(name)) {
-                        report.add(new ReportLine(Action.NAME_TAKEN, e.ensdart(), e.ensdarg(), gene, assembly,
-                                where + "a marker named " + name + " exists that is not this ENSDART's transcript"));
-                        continue;
-                    }
-                    transcript = newId(newId, "TSCRIPT");
-                    String relationship = newId(newId, "MREL");
-                    insMarker.setString(1, transcript);
-                    insMarker.setString(2, name);
-                    insMarker.setString(3, name);
-                    insMarker.setString(4, OWNER_ZDB_ID);
-                    insMarker.executeUpdate();
-                    insTranscript.setString(1, transcript);
-                    insTranscript.setLong(2, typeId);
-                    insTranscript.setString(3, transcript);
-                    insTranscript.setString(4, e.ensdart());
-                    insTranscript.setString(5, genotype);
-                    insTranscript.setInt(6, Math.toIntExact(vocabTerm));
-                    insTranscript.executeUpdate();
-                    insRelationship.setString(1, relationship);
-                    insRelationship.setString(2, gene);
-                    insRelationship.setString(3, transcript);
-                    insRelationship.executeUpdate();
-                    attribute(insAttribution, attributed, relationship);
-                    takenNames.add(name);
-                    transcriptByEnsdart.put(e.ensdart(), transcript);
+            String transcript = transcriptByEnsdart.get(e.ensdart());
+            boolean created = transcript == null;
+            boolean changed = false;
+            String dblink = dblinkByTranscript.get(transcript);
+            if (created) {
+                if (takenNames.contains(name)) {
+                    report.add(new ReportLine(Action.NAME_TAKEN, e.ensdart(), e.ensdarg(), gene, assembly,
+                            where + "a marker named " + name + " exists that is not this ENSDART's transcript"));
+                    continue;
                 }
-                String dblink = dblinkByTranscript.get(transcript);
+                Transcript newTranscript = new Transcript();
+                newTranscript.setName(name);
+                newTranscript.setAbbreviation(name);
+                newTranscript.setMarkerType(refs.transcriptMarkerType);
+                newTranscript.setOwner(refs.owner);
+                newTranscript.setTranscriptType(session.getReference(TranscriptType.class, typeId));
+                newTranscript.setEnsdartId(e.ensdart());
+                newTranscript.setStrain(refs.strain);
+                newTranscript.setAnnotationMethod(refs.annotationMethod);
+                session.persist(newTranscript);
+                transcript = newTranscript.getZdbID();
+
+                MarkerRelationship relationship = new MarkerRelationship();
+                relationship.setType(MarkerRelationship.Type.GENE_PRODUCES_TRANSCRIPT);
+                relationship.setFirstMarker(session.getReference(Marker.class, gene));
+                relationship.setSecondMarker(newTranscript);
+                session.persist(relationship);
+                if (attributed.add(relationship.getZdbID())) {
+                    attributeLater.add(relationship.getZdbID());
+                }
+                takenNames.add(name);
+                transcriptByEnsdart.put(e.ensdart(), transcript);
+
+                TranscriptDBLink link = new TranscriptDBLink();
+                link.setTranscript(newTranscript);
+                link.setAccessionNumber(e.ensdart());
+                link.setReferenceDatabase(refs.transcriptDatabase);
+                link.setLength(e.length());
+                link.setLinkInfo("Ensembl Load, " + assembly);
+                link.setAssemblies(new HashSet<>(Set.of(refs.assembly)));
+                session.persist(link);
+                dblink = link.getZdbID();
+                dblinkByTranscript.put(transcript, dblink);
+                assemblyLinks.add(dblink);
+                changed = true;
+            } else {
                 if (dblink == null) {
-                    dblink = newId(newId, "DBLINK");
-                    insDbLink.setString(1, transcript);
-                    insDbLink.setString(2, e.ensdart());
-                    insDbLink.setString(3, dblink);
-                    insDbLink.setString(4, transcriptFdbcont);
-                    insDbLink.setInt(5, e.length());
-                    insDbLink.setString(6, "Ensembl Load, " + assembly);
-                    insDbLink.executeUpdate();
+                    TranscriptDBLink link = new TranscriptDBLink();
+                    link.setTranscript(session.getReference(Transcript.class, transcript));
+                    link.setAccessionNumber(e.ensdart());
+                    link.setReferenceDatabase(refs.transcriptDatabase);
+                    link.setLength(e.length());
+                    link.setLinkInfo("Ensembl Load, " + assembly);
+                    link.setAssemblies(new HashSet<>(Set.of(refs.assembly)));
+                    session.persist(link);
+                    dblink = link.getZdbID();
                     dblinkByTranscript.put(transcript, dblink);
+                    assemblyLinks.add(dblink);
+                    changed = true;
+                } else if (assemblyLinks.add(dblink)) {
+                    // a link that is already there: adding the assembly through the entity would load the link and its assemblies
+                    assemblyLinkLater.add(dblink);
                     changed = true;
                 }
-                if (assemblyLinks.add(dblink)) {
-                    insAssembly.setString(1, dblink);
-                    insAssembly.setLong(2, assemblyId);
-                    insAssembly.executeUpdate();
-                    changed = true;
-                }
-                if (attribute(insAttribution, attributed, transcript)) {
-                    changed = true;
-                }
-                // a new transcript has the type just mapped from the biotype; an existing one keeps the type it has
-                String transcriptType = created ? typeNameById.get(String.valueOf(typeId)) : typeNameByTranscript.getOrDefault(transcript, "");
-                String geneType = geneTypes.getOrDefault(gene, "");
-                Action action = created ? Action.ADDED : changed ? Action.ASSEMBLY_OR_ATTRIBUTION_ADDED : Action.ALREADY_LOADED;
-                report.add(new ReportLine(action, e.ensdart(), e.ensdarg(), gene, assembly, transcript, transcriptType, geneType));
+            }
+            if (attributed.add(transcript)) {
+                attributeLater.add(transcript);
+                changed = true;
+            }
+            // a new transcript has the type just mapped from the biotype; an existing one keeps the type it has
+            String transcriptType = created ? typeNameById.get(String.valueOf(typeId)) : typeNameByTranscript.getOrDefault(transcript, "");
+            String geneType = geneTypes.getOrDefault(gene, "");
+            Action action = created ? Action.ADDED : changed ? Action.ASSEMBLY_OR_ATTRIBUTION_ADDED : Action.ALREADY_LOADED;
+            report.add(new ReportLine(action, e.ensdart(), e.ensdarg(), gene, assembly, transcript, transcriptType, geneType));
+
+            if (changed && ++sinceFlush >= FLUSH_EVERY) {
+                writePending(session, attributeLater, assemblyLinkLater, assemblyId);
+                refs = refs.refresh();
+                sinceFlush = 0;
             }
         }
+        writePending(session, attributeLater, assemblyLinkLater, assemblyId);
 
         Set<String> inFile = new HashSet<>();
         fasta.entries().forEach(e -> inFile.add(e.ensdart()));
@@ -660,22 +673,59 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
                 biotypeMapped ? "" : "biotype " + e.biotype() + " has no ZFIN transcript type");
     }
 
-    private static String newId(PreparedStatement st, String type) throws SQLException {
-        st.setString(1, type);
-        try (ResultSet rs = st.executeQuery()) {
-            rs.next();
-            return rs.getString(1);
+    private static final int FLUSH_EVERY = 500;
+
+    /**
+     * What the load shares between rows, as entities of the current session: {@link #refresh} fetches them again after
+     * the session is cleared (a reference from before the clear is detached, and persisting an entity that points at
+     * it would make Hibernate look it up again).
+     */
+    private record References(Session session, String genotype, ReferenceDatabase geneDatabase, ReferenceDatabase transcriptDatabase,
+                              VocabularyTerm annotationMethod, Assembly assembly, MarkerType transcriptMarkerType, Person owner, Genotype strain) {
+        References(Session session, String genotype, ReferenceDatabase geneDatabase, ReferenceDatabase transcriptDatabase,
+                    VocabularyTerm annotationMethod, Assembly assembly) {
+            this(session, genotype, geneDatabase, transcriptDatabase,
+                    session.get(VocabularyTerm.class, annotationMethod.getId()), session.get(Assembly.class, assembly.getId()),
+                    session.get(MarkerType.class, Marker.Type.TSCRIPT.name()), session.get(Person.class, OWNER_ZDB_ID),
+                    session.get(Genotype.class, genotype));
+        }
+
+        References refresh() {
+            return new References(session, genotype, geneDatabase, transcriptDatabase, annotationMethod, assembly);
         }
     }
 
-    private boolean attribute(PreparedStatement insert, Set<String> attributed, String dataId) throws SQLException {
-        if (!attributed.add(dataId)) {
-            return false;
+    /**
+     * Writes what is pending: flushes the entities, then adds, as JDBC batches, the attributions (a record_attribution has an
+     * identity key, which Hibernate cannot batch, and its data ID has to be in zdb_active_data already, so it follows the
+     * flush) and the assembly of the links that already existed. Then clears the session.
+     */
+    private void writePending(Session session, List<String> attributeLater, List<String> assemblyLinkLater, long assemblyId) {
+        session.flush();
+        if (!attributeLater.isEmpty() || !assemblyLinkLater.isEmpty()) {
+            session.doWork(c -> {
+                try (PreparedStatement insAttribution = c.prepareStatement(
+                             "insert into record_attribution (recattrib_data_zdb_id, recattrib_source_zdb_id) values (?, ?)");
+                     PreparedStatement insAssembly = c.prepareStatement(
+                             "insert into db_link_assembly (dbla_dblink_zdb_id, dbla_a_pk_id) values (?, ?)")) {
+                    for (String dataId : attributeLater) {
+                        insAttribution.setString(1, dataId);
+                        insAttribution.setString(2, pubId);
+                        insAttribution.addBatch();
+                    }
+                    insAttribution.executeBatch();
+                    for (String dblinkId : assemblyLinkLater) {
+                        insAssembly.setString(1, dblinkId);
+                        insAssembly.setLong(2, assemblyId);
+                        insAssembly.addBatch();
+                    }
+                    insAssembly.executeBatch();
+                }
+            });
+            attributeLater.clear();
+            assemblyLinkLater.clear();
         }
-        insert.setString(1, dataId);
-        insert.setString(2, pubId);
-        insert.executeUpdate();
-        return true;
+        session.clear();
     }
 
     // ---- reporting -------------------------------------------------------------------------------------------
