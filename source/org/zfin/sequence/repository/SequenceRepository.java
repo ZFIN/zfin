@@ -185,7 +185,16 @@ public interface SequenceRepository {
      * and curl it. Read-only.
      */
     List<ForeignDbUrlCheckRow> getForeignDbUrlCheckCandidates();
+
+    /**
+     * Accession to the ZDB IDs of the records that have it in {@code referenceDatabase}, each set sorted. One row per
+     * link, no entities loaded.
+     */
+    Map<String, Set<String>> getLinkedRecordIdsByAccession(ReferenceDatabase referenceDatabase);
+
+    /** ZDB ID of the linked record to the ZDB ID of one of its links to {@code referenceDatabase}. No entities loaded. */
+    Map<String, String> getDBLinkIdsByLinkedRecordId(ReferenceDatabase referenceDatabase);
+
+    /** The ZDB IDs of the db_links tied to the assembly (db_link_assembly). No entities loaded. */
+    Set<String> getDBLinkIdsOnAssembly(long assemblyId);
 }
-
-
-

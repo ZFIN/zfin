@@ -606,4 +606,28 @@ public interface MarkerRepository {
      */
     String getAnnotationStatus(String markerZdbID);
 
+    /** ENSDART to the ZDB ID of the transcript that has it; transcripts without an ENSDART are left out. One row per transcript, no entities loaded. */
+    Map<String, String> getTranscriptIdsByEnsdart();
+
+    /**
+     * ENSDART (sorted) to transcript ZDB ID, for the transcripts whose link to {@code transcriptDatabase} is tied to the
+     * assembly. One row per transcript, no entities loaded.
+     */
+    SortedMap<String, String> getTranscriptIdsByEnsdartOnAssembly(ReferenceDatabase transcriptDatabase, long assemblyId);
+
+    /** Transcript ZDB ID to the name of its transcript type (for example "mRNA"), for every transcript. */
+    Map<String, String> getTranscriptTypeNamesByTranscriptId();
+
+    /** ZDB ID to marker type name (for example "GENE"), of the markers that have a link to {@code referenceDatabase}. */
+    Map<String, String> getMarkerTypeNamesLinkedTo(ReferenceDatabase referenceDatabase);
+
+    /**
+     * ZDB ID to abbreviation of every gene: marker types GENE and GENEP and the types of the RNAGENE group (lncRNA, miRNA, ...
+     * genes have ZDB-LNCRNAG-..., ZDB-MIRNAG-... IDs, so the ID prefix does not identify a gene).
+     */
+    Map<String, String> getGeneAbbreviationsById();
+
+    /** The names of the markers whose name starts with {@code prefix}. */
+    Set<String> getMarkerNamesStartingWith(String prefix);
+
 }

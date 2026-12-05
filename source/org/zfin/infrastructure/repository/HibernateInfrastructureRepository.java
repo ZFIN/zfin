@@ -1956,6 +1956,13 @@ public class HibernateInfrastructureRepository implements InfrastructureReposito
         String release = getZfinDatabaseProperty(ZfinDatabaseProperty.KeyName.RELEASE_COMMIT_HASH);
         return release != null ? release : "unknown";
     }
+
+    @Override
+    public Set<String> getAttributedDataIds(String publicationZdbID, RecordAttribution.SourceType sourceType) {
+        return new HashSet<>(HibernateUtil.currentSession().createQuery(
+                        "select a.dataZdbID from RecordAttribution a where a.sourceZdbID = :pub and a.sourceType = :type", String.class)
+                .setParameter("pub", publicationZdbID)
+                .setParameter("type", sourceType)
+                .list());
+    }
 }
-
-

@@ -1,9 +1,9 @@
 package org.zfin.datatransfer.ensembl;
 
-import jakarta.persistence.Tuple;
 import lombok.extern.log4j.Log4j2;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
+import org.hibernate.NonUniqueResultException;
 import org.hibernate.Session;
 import org.zfin.datatransfer.persistence.Load;
 import org.zfin.datatransfer.persistence.LoadFile;
@@ -11,9 +11,19 @@ import org.zfin.datatransfer.persistence.LoadFileLog;
 import org.zfin.datatransfer.persistence.LoadFileRegistry;
 import org.zfin.datatransfer.service.DownloadService;
 import org.zfin.framework.HibernateUtil;
+import org.zfin.framework.VocabularyTerm;
+import org.zfin.framework.api.SearchResponse;
+import org.zfin.framework.services.VocabularyService;
+import org.zfin.infrastructure.RecordAttribution;
 import org.zfin.marker.TranscriptType;
 import org.zfin.ontology.datatransfer.AbstractScriptWrapper;
+import org.zfin.sequence.ForeignDB;
+import org.zfin.sequence.ForeignDBDataType;
+import org.zfin.sequence.ReferenceDatabase;
+import org.zfin.sequence.gff.Assembly;
+import org.zfin.sequence.gff.AssemblyDAO;
 import org.zfin.sequence.load.EnsemblTranscriptFastaReadProcess;
+import org.zfin.Species;
 
 import java.io.File;
 import java.io.IOException;
@@ -40,6 +50,11 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static org.zfin.repository.RepositoryFactory.getInfrastructureRepository;
+import static org.zfin.repository.RepositoryFactory.getMarkerRepository;
+import static org.zfin.repository.RepositoryFactory.getPublicationRepository;
+import static org.zfin.repository.RepositoryFactory.getSequenceRepository;
 
 /**
  * Loads the Ensembl transcripts (ENSDARTs) of the current assemblies as ZDB-TSCRIPT markers, from the cDNA FASTA
@@ -294,7 +309,7 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
                 } else if (!input.uploaded()) {
                     xrefUrls.add(xrefUrl(input.source()));
                 }
-                session.doWork(connection -> load(connection, fasta, xref, assembly, biotypeTypeIds, report, xrefReport, unmappedBiotypes));
+                session.doWork(connection -> load(session, connection, fasta, xref, assembly, biotypeTypeIds, report, xrefReport, unmappedBiotypes));
                 fileSummaries.append("  ").append(report.size() - before).append(" report lines\n");
                 recordRun(session, input, fasta);
             }
@@ -315,17 +330,15 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
     }
 
     private void requirePublication(Session session) {
-        Number found = (Number) session.createNativeQuery("select count(*) from publication where zdb_id = :pub")
-                .setParameter("pub", pubId).getSingleResult();
-        if (found.intValue() == 0) {
+        if (getPublicationRepository().getPublication(pubId) == null) {
             throw new IllegalArgumentException("Publication " + pubId + " does not exist");
         }
     }
 
     private Map<String, Long> transcriptTypeIds(Session session) {
         Map<String, Long> ids = new HashMap<>();
-        for (Tuple row : session.createNativeQuery("select tscriptt_type, tscriptt_pk_id from transcript_type", Tuple.class).list()) {
-            ids.put(row.get(0, String.class), row.get(1, Number.class).longValue());
+        for (TranscriptType type : getMarkerRepository().getAllTranscriptTypes()) {
+            ids.put(type.getType().toString(), type.getId());
         }
         return ids;
     }
@@ -357,9 +370,9 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
             inputs.add(new Input(LoadFileRegistry.MANUAL_UPLOAD_SOURCE, uploadedFile, uploadedXref, true));
             return inputs;
         }
-        List<String> sources = session.createNativeQuery("""
-                select lf_source from load_file join load on lf_ld_id = ld_id
-                 where ld_name = :load and lf_source like 'http%' order by lf_id
+        List<String> sources = session.createQuery("""
+                select f.source from LoadFile f
+                 where f.load.name = :load and f.source like 'http%' order by f.id
                 """, String.class).setParameter("load", LOAD_NAME).list();
         if (sources.isEmpty()) {
             throw new IllegalStateException("The '" + LOAD_NAME + "' load has no http load_file to download. "
@@ -435,124 +448,66 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
 
     // ---- the load itself -------------------------------------------------------------------------------------
 
-    private static List<String[]> query(Connection c, String sql, Object... params) throws SQLException {
-        List<String[]> rows = new ArrayList<>();
-        try (PreparedStatement st = c.prepareStatement(sql)) {
-            for (int i = 0; i < params.length; i++) {
-                st.setObject(i + 1, params[i]);
-            }
-            try (ResultSet rs = st.executeQuery()) {
-                int columns = rs.getMetaData().getColumnCount();
-                while (rs.next()) {
-                    String[] row = new String[columns];
-                    for (int i = 0; i < columns; i++) {
-                        row[i] = rs.getString(i + 1);
-                    }
-                    rows.add(row);
-                }
-            }
+    /** The one thing a lookup must find: "Expected exactly one ... but found 0" (or "more than one") otherwise. */
+    private static <T> T exactlyOne(String what, java.util.function.Supplier<T> lookup) {
+        T found;
+        try {
+            found = lookup.get();
+        } catch (NonUniqueResultException e) {
+            throw new IllegalStateException("Expected exactly one " + what + " but found more than one");
         }
-        return rows;
+        if (found == null) {
+            throw new IllegalStateException("Expected exactly one " + what + " but found 0");
+        }
+        return found;
     }
 
-    private static String single(Connection c, String what, String sql, Object... params) throws SQLException {
-        List<String[]> rows = query(c, sql, params);
-        if (rows.size() != 1) {
-            throw new IllegalStateException("Expected exactly one " + what + " but found " + rows.size());
-        }
-        return rows.get(0)[0];
-    }
-
-    private void load(Connection c, EnsemblTranscriptFastaFile fasta, EnsemblXrefFile xref, String assembly, Map<String, Long> biotypeTypeIds,
+    private void load(Session session, Connection c, EnsemblTranscriptFastaFile fasta, EnsemblXrefFile xref, String assembly, Map<String, Long> biotypeTypeIds,
                       List<ReportLine> report, List<XrefLine> xrefReport, Map<String, Integer> unmappedBiotypes) throws SQLException {
-        long assemblyId = Long.parseLong(single(c, "assembly named " + assembly,
-                "select a_pk_id from assembly where a_name = ?", assembly));
-        String geneFdbcont = single(c, "Zebrafish reference database Ensembl(" + assembly + ")", """
-                select fdbcont_zdb_id from foreign_db_contains join foreign_db on fdbcont_fdb_db_id = fdb_db_pk_id
-                 where fdb_db_name = ? and fdbcont_organism_common_name = 'Zebrafish'
-                """, "Ensembl(" + assembly + ")");
-        String transcriptFdbcont = single(c, "Zebrafish Ensembl_Trans RNA reference database", """
-                select fdbcont_zdb_id from foreign_db_contains
-                  join foreign_db on fdbcont_fdb_db_id = fdb_db_pk_id
-                  join foreign_db_data_type on fdbcont_fdbdt_id = fdbdt_pk_id
-                 where fdb_db_name = 'Ensembl_Trans' and fdbdt_data_type = 'RNA' and fdbcont_organism_common_name = 'Zebrafish'
-                """);
+        Assembly assemblyEntity = exactlyOne("assembly named " + assembly, () -> {
+            SearchResponse<Assembly> found = new AssemblyDAO().findByField("name", assembly);
+            if (found != null && found.getResults().size() > 1) {
+                throw new NonUniqueResultException(found.getResults().size());
+            }
+            return found == null ? null : found.getSingleResult();
+        });
+        long assemblyId = assemblyEntity.getId();
+        // the reference databases are looked up by name: their ZDB IDs differ between databases
+        ReferenceDatabase geneDatabase = exactlyOne("Zebrafish reference database Ensembl(" + assembly + ")", () -> getSequenceRepository().getReferenceDatabase(
+                ForeignDB.AvailableName.getType("Ensembl(" + assembly + ")"), ForeignDBDataType.DataType.OTHER, ForeignDBDataType.SuperType.SUMMARY_PAGE, Species.Type.ZEBRAFISH));
+        ReferenceDatabase transcriptDatabase = exactlyOne("Zebrafish Ensembl_Trans RNA reference database", () -> getSequenceRepository().getReferenceDatabase(
+                ForeignDB.AvailableName.ENSEMBL_TRANS, ForeignDBDataType.DataType.RNA, ForeignDBDataType.SuperType.SEQUENCE, Species.Type.ZEBRAFISH));
+        String geneFdbcont = geneDatabase.getZdbID();
+        String transcriptFdbcont = transcriptDatabase.getZdbID();
         String genotype = assembly.endsWith("tu") ? TU_GENOTYPE : assembly.endsWith("ab") ? AB_GENOTYPE : null;
         if (genotype == null) {
             throw new IllegalStateException("Cannot tell the strain of assembly " + assembly + ": its name ends in neither tu nor ab");
         }
-        String vocabTerm = single(c, "transcript annotation method '" + ANNOTATION_METHOD + "'", """
-                select vt_id from vocabulary_term join vocabulary on vt_v_id = v_id
-                 where v_name = 'transcript annotation method' and vt_name = ?
-                """, ANNOTATION_METHOD);
+        VocabularyTerm annotationMethod = exactlyOne("transcript annotation method '" + ANNOTATION_METHOD + "'",
+                () -> new VocabularyService().getVocabularyTerm("transcript annotation method", ANNOTATION_METHOD));
+        long vocabTerm = annotationMethod.getId();
 
         // ENSDARG -> the genes carrying it for this assembly
-        Map<String, Set<String>> genesByEnsdarg = new HashMap<>();
-        for (String[] row : query(c, "select dblink_acc_num, dblink_linked_recid from db_link where dblink_fdbcont_zdb_id = ?", geneFdbcont)) {
-            genesByEnsdarg.computeIfAbsent(row[0], k -> new TreeSet<>()).add(row[1]);
-        }
+        Map<String, Set<String>> genesByEnsdarg = getSequenceRepository().getLinkedRecordIdsByAccession(geneDatabase);
         // ENSDART -> transcript, and its db_link of the transcript reference database
-        Map<String, String> transcriptByEnsdart = new HashMap<>();
-        for (String[] row : query(c, "select tscript_ensdart_id, tscript_mrkr_zdb_id from transcript where tscript_ensdart_id is not null")) {
-            transcriptByEnsdart.put(row[0], row[1]);
-        }
-        Map<String, String> dblinkByTranscript = new HashMap<>();
-        for (String[] row : query(c, "select dblink_linked_recid, dblink_zdb_id from db_link where dblink_fdbcont_zdb_id = ?", transcriptFdbcont)) {
-            dblinkByTranscript.putIfAbsent(row[0], row[1]);
-        }
-        Set<String> assemblyLinks = new HashSet<>();
-        for (String[] row : query(c, "select dbla_dblink_zdb_id from db_link_assembly where dbla_a_pk_id = ?", assemblyId)) {
-            assemblyLinks.add(row[0]);
-        }
-        Set<String> attributed = new HashSet<>();
-        for (String[] row : query(c, "select recattrib_data_zdb_id from record_attribution where recattrib_source_zdb_id = ? and recattrib_source_type = 'standard'", pubId)) {
-            attributed.add(row[0]);
-        }
+        Map<String, String> transcriptByEnsdart = getMarkerRepository().getTranscriptIdsByEnsdart();
+        Map<String, String> dblinkByTranscript = getSequenceRepository().getDBLinkIdsByLinkedRecordId(transcriptDatabase);
+        Set<String> assemblyLinks = getSequenceRepository().getDBLinkIdsOnAssembly(assemblyId);
+        Set<String> attributed = getInfrastructureRepository().getAttributedDataIds(pubId, RecordAttribution.SourceType.STANDARD);
         // ZFIN transcripts already on this assembly, to notice any the file no longer has
-        Map<String, String> onAssembly = new TreeMap<>();
-        for (String[] row : query(c, """
-                select tscript_ensdart_id, tscript_mrkr_zdb_id
-                  from transcript
-                  join db_link on dblink_linked_recid = tscript_mrkr_zdb_id and dblink_fdbcont_zdb_id = ?
-                  join db_link_assembly on dbla_dblink_zdb_id = dblink_zdb_id and dbla_a_pk_id = ?
-                 where tscript_ensdart_id is not null
-                """, transcriptFdbcont, assemblyId)) {
-            onAssembly.put(row[0], row[1]);
-        }
+        Map<String, String> onAssembly = getMarkerRepository().getTranscriptIdsByEnsdartOnAssembly(transcriptDatabase, assemblyId);
         // the marker type of each gene carrying an ENSDARG, and the type name of each transcript, for the report
-        Map<String, String> geneTypes = new HashMap<>();
-        for (String[] row : query(c, """
-                select distinct mrkr_zdb_id, mrkr_type from marker join db_link on dblink_linked_recid = mrkr_zdb_id
-                 where dblink_fdbcont_zdb_id = ?
-                """, geneFdbcont)) {
-            geneTypes.put(row[0], row[1]);
-        }
+        Map<String, String> geneTypes = getMarkerRepository().getMarkerTypeNamesLinkedTo(geneDatabase);
         Map<String, String> typeNameById = new HashMap<>();
-        for (String[] row : query(c, "select tscriptt_pk_id, tscriptt_type from transcript_type")) {
-            typeNameById.put(row[0], row[1]);
+        for (TranscriptType type : getMarkerRepository().getAllTranscriptTypes()) {
+            typeNameById.put(String.valueOf(type.getId()), type.getType().toString());
         }
-        Map<String, String> typeNameByTranscript = new HashMap<>();
-        for (String[] row : query(c, "select tscript_mrkr_zdb_id, tscriptt_type from transcript join transcript_type on tscript_type_id = tscriptt_pk_id")) {
-            typeNameByTranscript.put(row[0], row[1]);
-        }
+        Map<String, String> typeNameByTranscript = getMarkerRepository().getTranscriptTypeNamesByTranscriptId();
         Map<String, Set<String>> ensdargsByGene = new HashMap<>();
         genesByEnsdarg.forEach((ensdarg, genes) -> genes.forEach(g -> ensdargsByGene.computeIfAbsent(g, k -> new TreeSet<>()).add(ensdarg)));
-        Map<String, String> zfinGenes = new HashMap<>();
-        if (xref != null) {
-            // genes by marker type, not by ZDB ID prefix: lncRNA, miRNA and the other RNA genes are ZDB-LNCRNAG-..., ZDB-MIRNAG-...
-            for (String[] row : query(c, """
-                    select mrkr_zdb_id, mrkr_abbrev from marker
-                     where mrkr_type in ('GENE', 'GENEP')
-                        or mrkr_type in (select mtgrpmem_mrkr_type from marker_type_group_member
-                                          where mtgrpmem_mrkr_type_group = 'RNAGENE')
-                    """)) {
-                zfinGenes.put(row[0], row[1]);
-            }
-        }
-        Set<String> takenNames = new HashSet<>();
-        for (String[] row : query(c, "select mrkr_name from marker where mrkr_name like 'ensdart%'")) {
-            takenNames.add(row[0]);
-        }
+        // genes by marker type, not by ZDB ID prefix: lncRNA, miRNA and the other RNA genes are ZDB-LNCRNAG-..., ZDB-MIRNAG-...
+        Map<String, String> zfinGenes = xref != null ? getMarkerRepository().getGeneAbbreviationsById() : new HashMap<>();
+        Set<String> takenNames = getMarkerRepository().getMarkerNamesStartingWith("ensdart");
 
         try (PreparedStatement newId = c.prepareStatement("select get_id_and_insert_active_data(?)");
              PreparedStatement insMarker = c.prepareStatement("""
@@ -624,7 +579,7 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
                     insTranscript.setString(3, transcript);
                     insTranscript.setString(4, e.ensdart());
                     insTranscript.setString(5, genotype);
-                    insTranscript.setInt(6, Integer.parseInt(vocabTerm));
+                    insTranscript.setInt(6, Math.toIntExact(vocabTerm));
                     insTranscript.executeUpdate();
                     insRelationship.setString(1, relationship);
                     insRelationship.setString(2, gene);
