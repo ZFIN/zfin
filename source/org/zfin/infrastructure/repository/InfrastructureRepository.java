@@ -472,8 +472,10 @@ public interface InfrastructureRepository {
     String getReleaseNumber();
 
     String getReleaseCommit();
+
+    /**
+     * The ZDB IDs of the records attributed to the publication with the given attribution type (one column, no entities
+     * loaded).
+     */
+    Set<String> getAttributedDataIds(String publicationZdbID, RecordAttribution.SourceType sourceType);
 }
-
-
-
-

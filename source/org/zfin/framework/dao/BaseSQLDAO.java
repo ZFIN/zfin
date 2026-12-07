@@ -154,14 +154,17 @@ public class BaseSQLDAO<E extends BaseEntity> extends BaseEntityDAO<E> {
                         }
                     }
 
-                    try {
-                        log.debug("Column Alias: " + column.getAlias() + " Column Java Type: " + column.getJavaType() + " Column Model: " + column.getModel() + " Column Type Alias: "
-                                + column.type().getAlias() + " Column Parent Path Alias: " + column.getParentPath().getAlias());
-                        log.debug("Count Column Alias: " + countColumn.getAlias() + " Count Column Java Type: " + countColumn.getJavaType() + " Count Column Model: " + countColumn.getModel()
-                                + " Count Column Type Alias: " + countColumn.type().getAlias() + " Count Column Parent Path Alias: " + countColumn.getParentPath().getAlias());
-                    } catch (Exception e) {
-                        log.error("Encountered error trying to output debug information for column metadata");
-                        log.error(e);
+                    // Debug output only: building these strings walks the column paths (column.type() throws for a path to an id
+                    // attribute, e.g. "vocabulary.id"), so skip it unless debug is on and do not report a failure to describe a column as an error.
+                    if (log.isDebugEnabled()) {
+                        try {
+                            log.debug("Column Alias: " + column.getAlias() + " Column Java Type: " + column.getJavaType() + " Column Model: " + column.getModel() + " Column Type Alias: "
+                                    + column.type().getAlias() + " Column Parent Path Alias: " + column.getParentPath().getAlias());
+                            log.debug("Count Column Alias: " + countColumn.getAlias() + " Count Column Java Type: " + countColumn.getJavaType() + " Count Column Model: " + countColumn.getModel()
+                                    + " Count Column Type Alias: " + countColumn.type().getAlias() + " Count Column Parent Path Alias: " + countColumn.getParentPath().getAlias());
+                        } catch (Exception e) {
+                            log.debug("Could not output debug information for column metadata: " + e);
+                        }
                     }
                 }
             } else {

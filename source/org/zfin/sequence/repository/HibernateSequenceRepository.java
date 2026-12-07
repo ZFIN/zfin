@@ -1421,6 +1421,36 @@ public class HibernateSequenceRepository implements SequenceRepository {
         }
         return result;
     }
+
+    @Override
+    public Map<String, Set<String>> getLinkedRecordIdsByAccession(ReferenceDatabase referenceDatabase) {
+        Map<String, Set<String>> recordIds = new HashMap<>();
+        for (Object[] row : HibernateUtil.currentSession().createQuery(
+                        "select l.accessionNumber, l.dataZdbID from DBLink l where l.referenceDatabase = :database", Object[].class)
+                .setParameter("database", referenceDatabase)
+                .list()) {
+            recordIds.computeIfAbsent((String) row[0], k -> new TreeSet<>()).add((String) row[1]);
+        }
+        return recordIds;
+    }
+
+    @Override
+    public Map<String, String> getDBLinkIdsByLinkedRecordId(ReferenceDatabase referenceDatabase) {
+        Map<String, String> linkIds = new HashMap<>();
+        for (Object[] row : HibernateUtil.currentSession().createQuery(
+                        "select l.dataZdbID, l.zdbID from DBLink l where l.referenceDatabase = :database", Object[].class)
+                .setParameter("database", referenceDatabase)
+                .list()) {
+            linkIds.putIfAbsent((String) row[0], (String) row[1]);
+        }
+        return linkIds;
+    }
+
+    @Override
+    public Set<String> getDBLinkIdsOnAssembly(long assemblyId) {
+        return new HashSet<>(HibernateUtil.currentSession().createQuery(
+                        "select l.zdbID from DBLink l join l.assemblies a where a.id = :assemblyId", String.class)
+                .setParameter("assemblyId", assemblyId)
+                .list());
+    }
 }
-
-

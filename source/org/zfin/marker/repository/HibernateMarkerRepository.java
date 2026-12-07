@@ -3672,4 +3672,74 @@ public class HibernateMarkerRepository implements MarkerRepository {
         return names.isEmpty() ? "Unknown" : names.get(0);
     }
 
+    @Override
+    public Map<String, String> getTranscriptIdsByEnsdart() {
+        Map<String, String> ids = new HashMap<>();
+        for (Object[] row : currentSession().createQuery(
+                "select t.ensdartId, t.zdbID from Transcript t where t.ensdartId is not null", Object[].class).list()) {
+            ids.put((String) row[0], (String) row[1]);
+        }
+        return ids;
+    }
+
+    @Override
+    public SortedMap<String, String> getTranscriptIdsByEnsdartOnAssembly(ReferenceDatabase transcriptDatabase, long assemblyId) {
+        SortedMap<String, String> ids = new TreeMap<>();
+        for (Object[] row : currentSession().createQuery("""
+                        select t.ensdartId, t.zdbID
+                          from TranscriptDBLink l join l.transcript t join l.assemblies a
+                         where l.referenceDatabase = :database and a.id = :assemblyId and t.ensdartId is not null
+                        """, Object[].class)
+                .setParameter("database", transcriptDatabase)
+                .setParameter("assemblyId", assemblyId)
+                .list()) {
+            ids.put((String) row[0], (String) row[1]);
+        }
+        return ids;
+    }
+
+    @Override
+    public Map<String, String> getTranscriptTypeNamesByTranscriptId() {
+        Map<String, String> names = new HashMap<>();
+        for (Object[] row : currentSession().createQuery("select t.zdbID, t.transcriptType.type from Transcript t", Object[].class).list()) {
+            names.put((String) row[0], row[1].toString());
+        }
+        return names;
+    }
+
+    @Override
+    public Map<String, String> getMarkerTypeNamesLinkedTo(ReferenceDatabase referenceDatabase) {
+        Map<String, String> types = new HashMap<>();
+        for (Object[] row : currentSession().createQuery("""
+                        select distinct m.zdbID, m.markerType.name
+                          from Marker m, DBLink l
+                         where l.dataZdbID = m.zdbID and l.referenceDatabase = :database
+                        """, Object[].class)
+                .setParameter("database", referenceDatabase)
+                .list()) {
+            types.put((String) row[0], (String) row[1]);
+        }
+        return types;
+    }
+
+    @Override
+    public Map<String, String> getGeneAbbreviationsById() {
+        Map<String, String> abbreviations = new HashMap<>();
+        for (Object[] row : currentSession().createQuery("""
+                        select m.zdbID, m.abbreviation from Marker m
+                         where m.markerType.name in ('GENE', 'GENEP')
+                            or 'RNAGENE' member of m.markerType.typeGroupStrings
+                        """, Object[].class).list()) {
+            abbreviations.put((String) row[0], (String) row[1]);
+        }
+        return abbreviations;
+    }
+
+    @Override
+    public Set<String> getMarkerNamesStartingWith(String prefix) {
+        return new HashSet<>(currentSession().createQuery("select m.name from Marker m where m.name like :prefix", String.class)
+                .setParameter("prefix", prefix + "%")
+                .list());
+    }
+
 }
