@@ -4285,7 +4285,7 @@
             />
 
             <entity name="feature_rna_consequence"
-                    query="select var_feature_zdb_id as feature_id,
+                    query="select distinct var_feature_zdb_id as feature_id,
                                    mdcv_term_display_name as rna_consequence
                             from feature_transcript_mutation_detail
                                  join variant on var_zdb_id = ftmd_variant_zdb_id
