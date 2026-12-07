@@ -426,6 +426,14 @@ public class MarkerMergeService {
                     }
                 }
 
+                // Scenario 1b: the table has no primary key, so scenario 1 has nothing to delete
+                // the conflicting row by. Delete it by the constraint's own columns instead
+                // (marker_assembly, ZFIN-10657).
+                if (numPkCols == 0) {
+                    deleteConflictsWithoutPrimaryKey(conn, childSchema, childTable, schemaTable,
+                            fkColumn, toBeDeleted, toBeMergedInto, depth);
+                }
+
                 // Scenario 2: FK is part of a composite PRIMARY KEY. Delete the conflicting rows.
                 // As in scenario 1, the Perl only handles 2-, 3-, or 4-column primary keys; cap to
                 // [2,4] to match (other counts get no conflict deletes, only the UPDATE/recurse).
@@ -464,6 +472,82 @@ public class MarkerMergeService {
 
             processed.add(childTable + fkColumn);
         }
+    }
+
+    /**
+     * For a table without a primary key: deletes the deleted record's rows that would collide, under
+     * a UNIQUE constraint on {@code fkColumn}, with a row the surviving record already has. Such a
+     * row has no key of its own, so it is matched on the FK plus every other column of the
+     * constraint. The survivor's row is kept, as in scenario 1. Nothing can reference a row by a
+     * key it does not have, so there is nothing to recurse into.
+     */
+    private void deleteConflictsWithoutPrimaryKey(Connection conn, String schema, String table,
+                                                  String schemaTable, String fkColumn,
+                                                  String toBeDeleted, String toBeMergedInto,
+                                                  int depth) throws SQLException {
+        for (UniqueConstraint uc : uniqueConstraints(conn, schema, table)) {
+            if (!uc.columns().contains(fkColumn)) {
+                continue;
+            }
+            List<String> otherCols = new ArrayList<>(uc.columns());
+            otherCols.remove(fkColumn);
+            if (otherCols.isEmpty()) {
+                // The FK alone is unique: any survivor row conflicts with the deleted record's row.
+                if (countRows(conn, schemaTable, fkColumn, toBeMergedInto) > 0) {
+                    mergeSQLs.put("delete from " + schemaTable + " where " + fkColumn + " = "
+                            + lit(toBeDeleted), depth);
+                }
+                continue;
+            }
+            Map<String, List<String>> mergedRows = rowsByKey(conn, schemaTable, otherCols, fkColumn,
+                    toBeMergedInto, uc.nullsNotDistinct());
+            if (mergedRows.isEmpty()) {
+                continue;
+            }
+            Map<String, List<String>> deletedRows = rowsByKey(conn, schemaTable, otherCols, fkColumn,
+                    toBeDeleted, uc.nullsNotDistinct());
+            for (Map.Entry<String, List<String>> row : deletedRows.entrySet()) {
+                if (!mergedRows.containsKey(row.getKey())) {
+                    continue;
+                }
+                StringBuilder sql = new StringBuilder("delete from " + schemaTable + " where "
+                        + fkColumn + " = " + lit(toBeDeleted));
+                for (int i = 0; i < otherCols.size(); i++) {
+                    String value = row.getValue().get(i);
+                    sql.append(" and ").append(otherCols.get(i))
+                            .append(value == null ? " is null" : " = " + lit(value));
+                }
+                mergeSQLs.put(sql.toString(), depth);
+            }
+        }
+    }
+
+    /**
+     * Comparison key (as {@link #comboKey}) -> the row's values of {@code columns}, for rows whose
+     * FK is {@code id}. Rows that cannot collide because of a NULL are left out.
+     */
+    private Map<String, List<String>> rowsByKey(Connection conn, String schemaTable, List<String> columns,
+                                                String fkColumn, String id, boolean nullsNotDistinct)
+            throws SQLException {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        // comboKey reads from the second column on, so the first is a placeholder.
+        String sql = "select null, " + String.join(", ", columns) + " from " + schemaTable
+                + " where " + fkColumn + " = " + lit(id);
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            int colCount = rs.getMetaData().getColumnCount();
+            while (rs.next()) {
+                String combo = comboKey(rs, colCount, nullsNotDistinct);
+                if (combo == null) {
+                    continue;
+                }
+                List<String> values = new ArrayList<>();
+                for (int i = 2; i <= colCount; i++) {
+                    values.add(rs.getString(i));
+                }
+                result.put(combo, values);
+            }
+        }
+        return result;
     }
 
     /**

@@ -7,6 +7,7 @@ import org.zfin.framework.HibernateUtil;
 import java.util.List;
 
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Merge conflict handling for UNIQUE constraints on child tables (ZFIN-10457).
@@ -21,6 +22,8 @@ public class MarkerMergeServiceTest extends AbstractDatabaseTest {
     private static final String CRISPR1_CIAO3 = "ZDB-CRISPR-200103-1";  // survives
     private static final String MGT           = "ZDB-GENE-070117-2188"; // merged away
     private static final String PLOD3         = "ZDB-GENE-021031-4";    // survives
+    private static final String SI_DKEY_246J6_3 = "ZDB-GENE-110913-132"; // merged away (ZFIN-10657)
+    private static final String ZNF1023         = "ZDB-GENE-080218-24";  // survives
 
     private long count(String sql, Object... args) {
         var query = HibernateUtil.currentSession().createNativeQuery(sql, Long.class);
@@ -84,6 +87,40 @@ public class MarkerMergeServiceTest extends AbstractDatabaseTest {
                         .createNativeQuery("select gd_description from gene_description where gd_gene_zdb_id = ?1", String.class)
                         .setParameter(1, PLOD3)
                         .getSingleResult());
+    }
+
+    /**
+     * marker_assembly has {@code UNIQUE (ma_a_pk_id, ma_mrkr_zdb_id)} and no primary key. When both
+     * genes are on the same assembly the merged-away gene's row has to go, and without a key to
+     * delete it by the merge used to update it onto the survivor and abort (ZFIN-10657). Its row
+     * on an assembly the survivor lacks must still move over.
+     *
+     * <p>Uses the pair from the ticket; skipped once curators have merged it for real.</p>
+     */
+    @Test
+    public void mergesGenesOnTheSameAssembly() {
+        assumeTrue("fixture gone: " + SI_DKEY_246J6_3 + " or " + ZNF1023 + " no longer exists", 2 ==
+                count("select count(*) from marker where mrkr_zdb_id in (?1, ?2)", SI_DKEY_246J6_3, ZNF1023));
+        long grcz11 = count("select a_pk_id from assembly where a_name = 'GRCz11'");
+        long grcz10 = count("select a_pk_id from assembly where a_name = 'GRCz10'");
+        var session = HibernateUtil.currentSession();
+        session.createNativeQuery("delete from marker_assembly where ma_mrkr_zdb_id in (?1, ?2)")
+                .setParameter(1, SI_DKEY_246J6_3).setParameter(2, ZNF1023).executeUpdate();
+        for (Object[] row : new Object[][]{{SI_DKEY_246J6_3, grcz11}, {SI_DKEY_246J6_3, grcz10}, {ZNF1023, grcz11}}) {
+            session.createNativeQuery("insert into marker_assembly (ma_mrkr_zdb_id, ma_a_pk_id) values (?1, ?2)")
+                    .setParameter(1, row[0]).setParameter(2, row[1]).executeUpdate();
+        }
+
+        List<String> sql = new MarkerMergeService(SI_DKEY_246J6_3, ZNF1023, true).merge();
+
+        assertTrue("expected a conflict DELETE against marker_assembly, got:\n" + sql,
+                sql.stream().anyMatch(s -> s.startsWith("delete from") && s.contains("marker_assembly")));
+        assertEquals("the merged-away gene should have no assembly rows left", 0,
+                count("select count(*) from marker_assembly where ma_mrkr_zdb_id = ?1", SI_DKEY_246J6_3));
+        assertEquals("the survivor keeps exactly one row for the shared assembly", 1,
+                count("select count(*) from marker_assembly where ma_mrkr_zdb_id = ?1 and ma_a_pk_id = ?2", ZNF1023, grcz11));
+        assertEquals("the merged-away gene's other assembly moves to the survivor", 1,
+                count("select count(*) from marker_assembly where ma_mrkr_zdb_id = ?1 and ma_a_pk_id = ?2", ZNF1023, grcz10));
     }
 
     /**
