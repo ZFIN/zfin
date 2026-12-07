@@ -19,7 +19,7 @@ export interface LineSubmissionDTO {
     singleAllelic: boolean | null;
     maternalBackground: string | null;
     paternalBackground: string | null;
-    backgroundChangeable: boolean | null;
+    backgroundChangeable: YesNoUnknown | null;
     backgroundChangeConcerns: string | null;
     unreportedFeaturesDetails: string | null;
     husbandryInfo: string | null;

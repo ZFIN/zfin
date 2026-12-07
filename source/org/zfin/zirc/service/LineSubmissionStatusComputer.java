@@ -5,6 +5,7 @@ import org.zfin.zirc.api.jsonschema.JsonSchema;
 import org.zfin.zirc.api.jsonschema.ObjectSchema;
 import org.zfin.zirc.entity.LineSubmission;
 import org.zfin.zirc.entity.Mutation;
+import org.zfin.zirc.entity.YesNoUnknown;
 
 import java.lang.reflect.Method;
 import java.util.Collection;
@@ -73,7 +74,7 @@ public final class LineSubmissionStatusComputer {
         PATERNAL_BACKGROUND         ("paternalBackground"),
         BACKGROUND_CHANGEABLE       ("backgroundChangeable"),
         // Conditional applicability — the compute loop skips it unless
-        // backgroundChangeable is explicitly No. Optional even when applicable.
+        // backgroundChangeable is explicitly No (not Unknown). Optional even when applicable.
         BACKGROUND_CHANGE_CONCERNS  ("backgroundChangeConcerns"),
         SINGLE_ALLELIC              ("singleAllelic"),
         HUSBANDRY_INFO              ("husbandryInfo"),
@@ -131,9 +132,10 @@ public final class LineSubmissionStatusComputer {
     public static FieldStatusResult compute(LineSubmission s) {
         Map<String, FieldStatus> byField = new LinkedHashMap<>();
         for (Field f : Field.values()) {
-            // backgroundChangeConcerns only applies when changeable == FALSE.
+            // backgroundChangeConcerns only applies when changeable is No;
+            // not when it is Yes, Unknown (ZFIN-10636) or unanswered.
             if (f == Field.BACKGROUND_CHANGE_CONCERNS
-                    && !Boolean.FALSE.equals(s.getBackgroundChangeable())) {
+                    && s.getBackgroundChangeable() != YesNoUnknown.NO) {
                 continue;
             }
             byField.put(f.getPath(), statusFor(s, f.getPath()));

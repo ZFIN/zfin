@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.junit.Test;
+import org.zfin.zirc.api.ZircFormSchema;
 import org.zfin.zirc.api.ZircMutationFormSchema;
 import org.zfin.zirc.api.ZircPhenotypeFormSchema;
 
@@ -16,7 +17,8 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * ZFIN-10617: the yes / no / unknown answer, from PATCH value through the
- * entity's two columns and back out to JSON.
+ * entity's two columns and back out to JSON. ZFIN-10636 adds the submission's
+ * Background Changeable question.
  */
 public class YesNoUnknownTest {
 
@@ -100,6 +102,42 @@ public class YesNoUnknownTest {
 
         d.write().accept(p, NODES.nullNode());
         JsonNode cleared = d.read().apply(p);
+        assertTrue(cleared == null || cleared.isNull());
+    }
+
+    @Test
+    public void lineSubmissionColumnsRoundTrip() {
+        LineSubmission s = new LineSubmission();
+        assertNull(s.getBackgroundChangeable());
+        for (YesNoUnknown answer : YesNoUnknown.values()) {
+            s.setBackgroundChangeable(answer);
+            assertEquals(answer, s.getBackgroundChangeable());
+        }
+        s.setBackgroundChangeable(YesNoUnknown.UNKNOWN);
+        s.setBackgroundChangeable(YesNoUnknown.NO);
+        assertEquals("answering after Unknown clears the flag",
+                YesNoUnknown.NO, s.getBackgroundChangeable());
+        s.setBackgroundChangeable(null);
+        assertNull(s.getBackgroundChangeable());
+    }
+
+    @Test
+    public void submissionFieldDescriptorRoundTripsAndRejects() {
+        ZircFormSchema.FieldDescriptor d = ZircFormSchema.FIELDS.get("/background/backgroundChangeable");
+        LineSubmission s = new LineSubmission();
+
+        d.write().accept(s, NODES.textNode("unknown"));
+        assertEquals(NODES.textNode("unknown"), d.read().apply(s));
+
+        d.write().accept(s, NODES.booleanNode(true));
+        assertEquals(NODES.booleanNode(true), d.read().apply(s));
+
+        assertThrows(IllegalArgumentException.class, () -> d.write().accept(s, NODES.textNode("maybe")));
+        assertEquals("a rejected value leaves the stored answer alone",
+                YesNoUnknown.YES, s.getBackgroundChangeable());
+
+        d.write().accept(s, NODES.nullNode());
+        JsonNode cleared = d.read().apply(s);
         assertTrue(cleared == null || cleared.isNull());
     }
 }

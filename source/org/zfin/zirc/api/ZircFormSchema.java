@@ -9,12 +9,14 @@ import org.zfin.zirc.api.jsonschema.JsonSchema;
 import org.zfin.zirc.api.jsonschema.NumberSchema;
 import org.zfin.zirc.api.jsonschema.ObjectSchema;
 import org.zfin.zirc.api.jsonschema.StringSchema;
+import org.zfin.zirc.api.jsonschema.YesNoUnknownSchema;
 import org.zfin.zirc.api.uischema.Control;
 import org.zfin.zirc.api.uischema.Group;
 import org.zfin.zirc.api.uischema.Options;
 import org.zfin.zirc.api.uischema.UiSchemaElement;
 import org.zfin.zirc.api.uischema.VerticalLayout;
 import org.zfin.zirc.entity.LineSubmission;
+import org.zfin.zirc.entity.YesNoUnknown;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -76,7 +78,8 @@ public final class ZircFormSchema {
         background.put("singleAllelic",        BooleanSchema.nullable("Single-allelic submission"));
         background.put("maternalBackground",   StringSchema.of("Maternal", 255));
         background.put("paternalBackground",   StringSchema.of("Paternal", 255));
-        background.put("backgroundChangeable", BooleanSchema.nullable("Background Changeable"));
+        // Yes / No / Unknown (ZFIN-10636).
+        background.put("backgroundChangeable", YesNoUnknownSchema.of("Background Changeable"));
         ObjectSchema backgroundSchema = ObjectSchema.of("Background", background,
                 List.of("maternalBackground", "paternalBackground", "backgroundChangeable"));
 
@@ -220,7 +223,7 @@ public final class ZircFormSchema {
             field("/background/singleAllelic",        LineSubmission::getSingleAllelic,         (s, v) -> s.setSingleAllelic(boolNullable(v))),
             field("/background/maternalBackground",   LineSubmission::getMaternalBackground,    (s, v) -> s.setMaternalBackground(text(v))),
             field("/background/paternalBackground",   LineSubmission::getPaternalBackground,    (s, v) -> s.setPaternalBackground(text(v))),
-            field("/background/backgroundChangeable", LineSubmission::getBackgroundChangeable,  (s, v) -> s.setBackgroundChangeable(boolNullable(v))),
+            field("/background/backgroundChangeable", LineSubmission::getBackgroundChangeable,  (s, v) -> s.setBackgroundChangeable(YesNoUnknown.fromJson(v))),
             // Additional Info
             field("/additionalInfo/unreportedFeaturesDetails", LineSubmission::getUnreportedFeaturesDetails,
                                                                                                 (s, v) -> s.setUnreportedFeaturesDetails(text(v))),

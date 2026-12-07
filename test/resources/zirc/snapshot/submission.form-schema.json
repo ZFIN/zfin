@@ -110,7 +110,8 @@
         "properties" : {
           "backgroundChangeable" : {
             "title" : "Background Changeable",
-            "type" : [ "boolean", "null" ]
+            "enum" : [ true, false, "unknown", null ],
+            "type" : [ "boolean", "string", "null" ]
           },
           "maternalBackground" : {
             "maxLength" : 255,
