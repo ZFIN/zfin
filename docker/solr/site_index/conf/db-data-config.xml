@@ -4285,11 +4285,11 @@
             />
 
             <entity name="feature_rna_consequence"
-                    query="select feature_zdb_id as feature_id,
+                    query="select var_feature_zdb_id as feature_id,
                                    mdcv_term_display_name as rna_consequence
-                            from feature, mutation_detail_controlled_vocabulary,feature_transcript_mutation_detail
-                            where feature_zdb_id = ftmd_feature_zdb_id
-                              and ftmd_transcript_consequence_term_zdb_id=mdcv_term_zdb_id ;"
+                            from feature_transcript_mutation_detail
+                                 join variant on var_zdb_id = ftmd_variant_zdb_id
+                                 join mutation_detail_controlled_vocabulary on mdcv_term_zdb_id = ftmd_transcript_consequence_term_zdb_id;"
                     cacheImpl="SortedMapBackedCache"
                     where="feature_id=feature.id"
             />
