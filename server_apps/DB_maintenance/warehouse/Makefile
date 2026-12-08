@@ -18,8 +18,8 @@ include $(TOP)/make.include
 
 TARGETDIR = $(TARGETROOT)/server_apps/DB_maintenance/warehouse
 SUBDIRS = chromosomeMartPostgres expressionMart phenotypeMart
-GENERICS = regenChromosomeMart.sh regenExpressionMart.sh regenPhenotypeMart.sh
-STATICS = getUnloadDir.sh char regenChromosomeMartReport.txt runChromosomeMartReport.txt regenExpressionMartReport.txt runExpressionMartReport.txt regenChromosomeMartReportPostgres.txt runChromosomeMartReportPostgres.txt regenExpressionMartReportPostgres.txt runExpressionMartReportPostgres.txt 
+GENERICS = regenChromosomeMart.sh regenPhenotypeMart.sh
+STATICS = getUnloadDir.sh char regenChromosomeMartReport.txt runChromosomeMartReport.txt regenChromosomeMartReportPostgres.txt runChromosomeMartReportPostgres.txt
 
 
 # ---------------  Production Rules  ------------------------------------
