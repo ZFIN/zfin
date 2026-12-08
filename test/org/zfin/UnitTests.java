@@ -18,6 +18,8 @@ import org.zfin.datatransfer.go.service.GafRelationIdTest;
 import org.zfin.datatransfer.go.service.GafReportBuilderTest;
 import org.zfin.database.presentation.TableTest;
 import org.zfin.datatransfer.microarray.MicroarrayParseTest;
+import org.zfin.datatransfer.ensembl.EnsemblBaseUrlTest;
+import org.zfin.datatransfer.service.DownloadServiceFileUrlTest;
 import org.zfin.expression.CurationExperimentTest;
 import org.zfin.expression.ExpressionExperimentTest;
 import org.zfin.framework.ExecProcessTest;
@@ -101,6 +103,8 @@ import org.zfin.util.*;
         GafReportBuilderTest.class,
         DbScriptFileParserTest.class,
         DiseaseDisplayComparatorTest.class,
+        DownloadServiceFileUrlTest.class,
+        EnsemblBaseUrlTest.class,
         EntityPresentationTest.class,
         EnvironmentDTOTest.class,
         ExperimentDTOTest.class,
