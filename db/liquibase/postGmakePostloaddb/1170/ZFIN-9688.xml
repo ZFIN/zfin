@@ -13,7 +13,7 @@
             for more details.
         -->
 
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1170/ZFIN-9688-02-restore.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1170/ZFIN-9688-02-restore.csv"
                   tableName="tmp_sfclg" quotchar='"' separator=",">
             <column header="sfclg_chromosome" name="sfclg_chromosome" type="String"/>
             <column header="sfclg_data_zdb_id" name="sfclg_data_zdb_id" type="String"/>

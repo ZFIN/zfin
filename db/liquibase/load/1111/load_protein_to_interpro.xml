@@ -5,7 +5,7 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 <changeSet author="sierra" id="load_protein.xml">
-<loadData file="source/org/zfin/db/load/1111/protein_to_interpro.txt"
+<loadData file="db/liquibase/load/1111/protein_to_interpro.txt"
 tableName="to_activate" encoding="UTF-8">
   <column name="pti_pk_id" type="String"/>
   <column name="pti_uniprot_id" type="String"/>

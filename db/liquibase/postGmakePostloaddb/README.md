@@ -10,7 +10,7 @@ The large data files that only those retired changesets loaded were then removed
 (October 2026). They are still in git history: every release up to the one before this change contains
 them, e.g. the tag `archive/release-1185`.
 
-| Path (under `source/org/zfin/db/`) | Loaded by |
+| Path (under `db/liquibase/`) | Loaded by |
 |---|---|
 | `postGmakePostloaddb/1079/shipwreck/term` | `1079/shipwreck/loadChebi.xml` (already retired) |
 | `postGmakePostloaddb/1083/alienMonster/sangerPositions.csv` | `1083/alienMonster/loadChromosome.xml` (already retired) |
@@ -32,7 +32,7 @@ them, e.g. the tag `archive/release-1185`.
 
 Restore it from the commit just before it was removed:
 
-    f=source/org/zfin/db/postGmakePostloaddb/1112/flankseq.csv
+    f=db/liquibase/postGmakePostloaddb/1112/flankseq.csv
     git restore --source="$(git log -1 --format=%H --diff-filter=D -- "$f")^" -- "$f"
 
 or from a release tag that still has it, e.g. `git restore --source=archive/release-1185 -- "$f"`.

@@ -5,7 +5,7 @@
   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
 
-  <include file="source/org/zfin/db/1077/postGmakePostloaddb/qualle/changelog/14172cleanUpZdbSFCL.sql"/> 
-  <include file="source/org/zfin/db/1077/postGmakePostloaddb/qualle/changelog/14056.sql"/> 
-  <include file="source/org/zfin/db/1077/postGmakePostloaddb/qualle/changelog/updateSequenceFeatureChromosomeLocation.sql"/> 
+  <include file="db/liquibase/1077/postGmakePostloaddb/qualle/changelog/14172cleanUpZdbSFCL.sql"/> 
+  <include file="db/liquibase/1077/postGmakePostloaddb/qualle/changelog/14056.sql"/> 
+  <include file="db/liquibase/1077/postGmakePostloaddb/qualle/changelog/updateSequenceFeatureChromosomeLocation.sql"/> 
 </databaseChangeLog>

@@ -7,11 +7,11 @@
 # been deployed:
 #   - server_apps/data_transfer/PUBMED/fetchPubsFromPubMed.groovy   (Patch 1)
 #   - server_apps/data_transfer/PUBMED/updateExistingPubs.sql       (Patch 2)
-#   - source/org/zfin/db/postGmakePostloaddb/1182/migrations/0030-ZFIN-10241-pub-pages-dedup.sql  (Patch 3)
+#   - db/liquibase/postGmakePostloaddb/1182/migrations/0030-ZFIN-10241-pub-pages-dedup.sql  (Patch 3)
 #   - tests + build.gradle registration
 #
 # The PMID list lives at:
-#   $SOURCEROOT/source/org/zfin/db/postGmakePostloaddb/1182/zfin10241_actionable_pmids.txt
+#   $SOURCEROOT/db/liquibase/postGmakePostloaddb/1182/zfin10241_actionable_pmids.txt
 #
 # The script:
 #   1. Verifies SOURCEROOT / TARGETROOT are set and the deployed loader files
@@ -32,7 +32,7 @@
 set -euo pipefail
 
 LOG=/tmp/zfin10241_backfill.log
-PMID_FILE_REL=source/org/zfin/db/postGmakePostloaddb/1182/zfin10241_actionable_pmids.txt
+PMID_FILE_REL=db/liquibase/postGmakePostloaddb/1182/zfin10241_actionable_pmids.txt
 DRY_RUN=${DRY_RUN:-0}
 
 red()   { printf "\033[31m%s\033[0m\n" "$*"; }

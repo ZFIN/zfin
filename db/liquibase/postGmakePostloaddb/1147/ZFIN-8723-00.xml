@@ -5,10 +5,10 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 
-    <include file="source/org/zfin/db/postGmakePostloaddb/1147/ZFIN-8723-01-pre.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1147/ZFIN-8723-01-pre.sql" />
 
     <changeSet author="rtaylor" id="ZFIN-8723-redundant-db-links-csv">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1147/ZFIN-8723-02-redundant-db-links.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1147/ZFIN-8723-02-redundant-db-links.csv"
                   tableName="temp_8723" encoding="UTF-8" quotchar='"'>
 
             <column header="dblink_linked_recid" name="dblink_linked_recid" type="String"/>
@@ -25,6 +25,6 @@
         </loadData>
     </changeSet>
 
-    <include file="source/org/zfin/db/postGmakePostloaddb/1147/ZFIN-8723-03-post.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1147/ZFIN-8723-03-post.sql" />
 
 </databaseChangeLog>

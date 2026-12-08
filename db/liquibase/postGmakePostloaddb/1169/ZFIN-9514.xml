@@ -10,7 +10,7 @@
         http://www.liquibase.org/xml/ns/pro/liquibase-pro-latest.xsd">
 
     <changeSet author="cmpich" id="ZFIN-9514">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1169/Alleles_ZDB-PUB-191214-4.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1169/Alleles_ZDB-PUB-191214-4.csv"
                   tableName="gene_allele_mutation_detail" quotchar='"' separator=",">
             <column header="zko #" name="zko_id" type="int"/>
             <column header="ZFIN symbol" name="symbol" type="String"/>

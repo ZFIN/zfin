@@ -8,7 +8,7 @@
 
 <changeSet author="pm" id="loadData-construct">
     <loadData
-            file="${SOURCEROOT}/source/org/zfin/db/load/1078/regatta/construct_component.csv"
+            file="${SOURCEROOT}/db/liquibase/load/1078/regatta/construct_component.csv"
             catalogName="${DBNAME}" schemaName="${USER}" tableName="cc_temp" quotchar="A String" separator="|" encoding="UTF-8" >
         <column name="ccid" type="String"/>
         <column name="cctype" type="String"/>

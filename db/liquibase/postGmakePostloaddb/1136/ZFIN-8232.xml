@@ -7,7 +7,7 @@
 
 
     <changeSet author="rtaylor" id="ZFIN-8232">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1136/ZFIN-8232-filemaker-export-database-screen-april-2017.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1136/ZFIN-8232-filemaker-export-database-screen-april-2017.csv"
                   schemaName="thisse"
                   tableName="screen_april17" encoding="UTF-8" quotchar='"'>
 

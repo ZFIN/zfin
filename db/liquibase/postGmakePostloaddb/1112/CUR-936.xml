@@ -8,7 +8,7 @@
 
 
     <changeSet author="pm" id="CUR-936">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1112/CUR-936.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1112/CUR-936.csv"
                   tableName="seqvar" encoding="UTF-8">
             <column name="featureid" type="String"/>
             <column name="featureabb" type="String"/>

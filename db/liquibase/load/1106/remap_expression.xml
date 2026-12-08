@@ -6,7 +6,7 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 
     <changeSet author="sierra" id="restore-ept">
-        <loadData file="source/org/zfin/db/load/1106/uberon_mapping.csv"
+        <loadData file="db/liquibase/load/1106/uberon_mapping.csv"
                   tableName="tmp_uberon_map" encoding="UTF-8">
             <column name="u_uberon_id" type="String"/>
             <column name="u_zfa_id" type="String"/>

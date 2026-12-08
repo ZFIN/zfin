@@ -5,12 +5,12 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
 
-    <include file="source/org/zfin/db/load/1107/CUR-900.sql"/>
-    <include file="source/org/zfin/db/load/1107/PUB-509.sql"/>
-    <include file="source/org/zfin/db/load/1107/alter_fgmd.sql"/>
-    <include file="source/org/zfin/db/load/1107/alter_transcript_type.sql"/>
-    <include file="source/org/zfin/db/load/1107/dload-627c-sql.sql"/>
-    <include file="source/org/zfin/db/load/1107/dload-627c.xml"/>
+    <include file="db/liquibase/load/1107/CUR-900.sql"/>
+    <include file="db/liquibase/load/1107/PUB-509.sql"/>
+    <include file="db/liquibase/load/1107/alter_fgmd.sql"/>
+    <include file="db/liquibase/load/1107/alter_transcript_type.sql"/>
+    <include file="db/liquibase/load/1107/dload-627c-sql.sql"/>
+    <include file="db/liquibase/load/1107/dload-627c.xml"/>
 
 
 

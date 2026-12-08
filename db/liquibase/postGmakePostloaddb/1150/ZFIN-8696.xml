@@ -22,7 +22,7 @@
 
     <!-- equivalent to:   \copy temp_8696 from 'ZFIN-8696.csv' with csv header;-->
     <changeSet author="rtaylor" id="ZFIN-8696-02-load-csv">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1150/ZFIN-8696.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1150/ZFIN-8696.csv"
                   tableName="temp_8696" encoding="UTF-8" quotchar='"'>
             <column header="accession" name="accession" type="String"/>
             <column header="feature_id" name="feature_id" type="String"/>
@@ -33,7 +33,7 @@
         </loadData>
     </changeSet>
 
-    <include file="source/org/zfin/db/postGmakePostloaddb/1150/ZFIN-8696-03-post.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1150/ZFIN-8696-03-post.sql" />
 
     <changeSet author="rtaylor" id="ZFIN-8696-04-cleanup">
         <sql>

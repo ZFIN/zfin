@@ -7,7 +7,7 @@
 
 
     <changeSet author="rtaylor" id="ZFIN-8231">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1136/ZFIN-8231-filemaker-export-database-plates-march2017.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1136/ZFIN-8231-filemaker-export-database-plates-march2017.csv"
                   schemaName="thisse"
                   tableName="thisse_plates_march17" encoding="UTF-8" quotchar='"'>
             <column header="count" name="count" type="String"/>

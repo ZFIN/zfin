@@ -5,10 +5,10 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 
-    <include file="source/org/zfin/db/postGmakePostloaddb/1133/ZFIN-7812-00-create-clone-agp-table.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1133/ZFIN-7812-00-create-clone-agp-table.sql" />
 
     <changeSet author="rtaylor" id="ZFIN-7812-populate-clone-agp-table">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1133/ZFIN-7812-01-clone-agp-grcz11.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1133/ZFIN-7812-01-clone-agp-grcz11.csv"
                   tableName="clone_agp_grcz11" encoding="UTF-8" quotchar='"'>
             <column header="cag_pk_id" name="cag_pk_id" type="skip" />
             <column header="chromosome" name="chromosome" type="String" />
@@ -27,10 +27,10 @@
         </loadData>
     </changeSet>
 
-    <include file="source/org/zfin/db/postGmakePostloaddb/1133/ZFIN-7812-02-prepare-sfclg-table.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1133/ZFIN-7812-02-prepare-sfclg-table.sql" />
 
     <changeSet author="rtaylor" id="ZFIN-7812-populate-sfclg-table">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1133/ZFIN-7812-03-sfclg-agp-rows.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1133/ZFIN-7812-03-sfclg-agp-rows.csv"
                   tableName="sequence_feature_chromosome_location_generated" encoding="UTF-8" quotchar='"'>
             <column header="sfclg_chromosome" name="sfclg_chromosome" type="text"/>
             <column header="sfclg_data_zdb_id" name="sfclg_data_zdb_id" type="text"/>

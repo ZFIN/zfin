@@ -8,7 +8,7 @@
 
 <changeSet author="sierra" id="loadTerms">
     <loadData
-            file="${SOURCEROOT}/source/org/zfin/db/load/1079/titanic/term"
+            file="${SOURCEROOT}/db/liquibase/load/1079/titanic/term"
             catalogName="${DBNAME}" schemaName="${USER}" tableName="term"  encoding="UTF-8" >
         <column name="term_zdb_id" type="String"/>
 	<column name="term_ont_id" type="String"/>

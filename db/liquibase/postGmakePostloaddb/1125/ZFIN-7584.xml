@@ -8,7 +8,7 @@
 
 
     <changeSet author="christian" id="ZFIN-7584">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1125/ZFIN-7584.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1125/ZFIN-7584.csv"
                   tableName="ensdarg_temp" encoding="UTF-8">
             <column header="ZDB ID" name="et_id" type="String"/>
             <column header="reference sequence" name="et_reference" type="String" />

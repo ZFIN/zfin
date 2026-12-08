@@ -6,7 +6,7 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 
     <changeSet author="sierra" id="restore-results-table">
-        <loadData file="source/org/zfin/db/load/1098/ChickenDance/xpatres.csv"
+        <loadData file="db/liquibase/load/1098/ChickenDance/xpatres.csv"
                   tableName="tmp_xpatres" encoding="UTF-8">
             <column name="xpatres_pk_id" type="Numeric"/>
             <column name="xpatres_efs_id" type="String"/>

@@ -5,14 +5,14 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
 
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/ZFIN-7568.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/ZFIN-7578.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/ZFIN-7503.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/add_sfcl_accession_number.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/ZFIN-7058.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/ZFIN-7598.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/ZFIN-7645.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/add_colors_pre.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/add_colors.xml" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1124/add_colors.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/ZFIN-7568.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/ZFIN-7578.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/ZFIN-7503.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/add_sfcl_accession_number.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/ZFIN-7058.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/ZFIN-7598.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/ZFIN-7645.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/add_colors_pre.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/add_colors.xml" />
+    <include file="db/liquibase/postGmakePostloaddb/1124/add_colors.sql" />
 </databaseChangeLog>

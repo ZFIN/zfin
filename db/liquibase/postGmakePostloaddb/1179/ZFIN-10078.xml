@@ -16,7 +16,7 @@
             <column name="feature_location" type="text"/>
             <column name="curators" type="text"/>
         </createTable>
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1179/flank-seq-more-fields.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1179/flank-seq-more-fields.csv"
                   tableName="tmp_flank_seq" quotchar='"' separator=",">
             <column header="feature_name" name="feature_name" type="String"/>
             <column header="difftype" name="difftype" type="String"/>

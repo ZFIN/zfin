@@ -5,6 +5,6 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <includeAll path="source/org/zfin/db/postGmakePostloaddb/1193/migrations/" errorIfMissingOrEmpty="false" />
+    <includeAll path="db/liquibase/postGmakePostloaddb/1193/migrations/" errorIfMissingOrEmpty="false" />
 
 </databaseChangeLog>

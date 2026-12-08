@@ -8,7 +8,7 @@
 
 
     <changeSet author="pm" id="ZFIN-6869">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1124/fp_base_colors.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1124/fp_base_colors.csv"
                   tableName="fluorescent_protein" encoding="UTF-8">
             <column header="Name" name="fp_name" type="String"/>
             <column header="Ex max (nm)" name="fp_excitation_length" type="String" />

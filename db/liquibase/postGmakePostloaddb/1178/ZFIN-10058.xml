@@ -10,7 +10,7 @@
         http://www.liquibase.org/xml/ns/pro/liquibase-pro-latest.xsd">
 
     <changeSet author="cmpich" id="ZFIN-10058-crispr">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1178/zko-ZFIN-10058.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1178/zko-ZFIN-10058.csv"
                   tableName="crispr_detail" >
             <column header="id" name="zko_id" type="String"/>
             <column header="symbol" name="symbol" type="String"/>
@@ -24,7 +24,7 @@
     </changeSet>
 
     <changeSet author="cmpich" id="ZFIN-10058-alleles">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1178/Alleles_zko-ZFIN-10058.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1178/Alleles_zko-ZFIN-10058.csv"
                   tableName="gene_allele_mutation_detail" quotchar='"' separator=",">
             <column header="zko #" name="zko_id" type="int"/>
             <column header="ZFIN symbol" name="symbol" type="String"/>

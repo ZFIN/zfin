@@ -7,7 +7,7 @@
 
     <changeSet author="cmpich" id="ZFIN-9839">
 
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1174/ZFIN-9839-data.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1174/ZFIN-9839-data.csv"
                   tableName="temp_zmp" separator=",">
             <column header="Allele" name="allele" type="String"/>
             <column header="Assembly" name="assembly" type="String"/>

@@ -5,10 +5,10 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
 
-    <include file="source/org/zfin/db/postGmakePostloaddb/1174/ZFIN-9839-pre.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1174/ZFIN-9839.xml" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1174/ZFIN-9839.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1174/ZFIN-9962.sql" />
-    <include file="source/org/zfin/db/postGmakePostloaddb/1174/ZFIN-9898.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1174/ZFIN-9839-pre.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1174/ZFIN-9839.xml" />
+    <include file="db/liquibase/postGmakePostloaddb/1174/ZFIN-9839.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1174/ZFIN-9962.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1174/ZFIN-9898.sql" />
 
 </databaseChangeLog>

@@ -7,7 +7,7 @@
 
 
     <changeSet author="cmpich" id="ZFIN-7029">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1123/annual-stats-2020.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1123/annual-stats-2020.csv"
                   tableName="annual_stats" encoding="UTF-8">
             <column name="as_count"  type="numeric"/>
             <column name="as_section"  type="String"/>

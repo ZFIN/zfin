@@ -7,7 +7,7 @@
 
 <changeSet author="pm" id="loadSangerLocations-table">
     <loadData
-	file="/opt/zfin/source_roots/swirl/ZFIN_WWW/source/org/zfin/db/1077/postGmakePostloaddb/pearl/changelog/position.csv"
+	file="/opt/zfin/source_roots/swirl/ZFIN_WWW/db/liquibase/1077/postGmakePostloaddb/pearl/changelog/position.csv"
             catalogName="swrdb" schemaName="${USER}" tableName="sangerLocations" quotchar="A String" separator="|" encoding="UTF-8">
     </loadData>
 </changeSet>

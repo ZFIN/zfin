@@ -8,7 +8,7 @@
 
 
     <changeSet author="pm" id="DLOAD-617b">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1107/DLOAD-627conseq.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1107/DLOAD-627conseq.csv"
                   tableName="ftrconsequencenew" encoding="UTF-8">
 
             <column name="ftr" type="String"/>

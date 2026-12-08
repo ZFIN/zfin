@@ -10,7 +10,7 @@
         http://www.liquibase.org/xml/ns/pro/liquibase-pro-latest.xsd">
 
     <changeSet author="cmpich" id="ZFIN-9323-load">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1169/remove-accession-bank-data.txt"
+        <loadData file="db/liquibase/postGmakePostloaddb/1169/remove-accession-bank-data.txt"
                   tableName="zfinnucl" quotchar='"' separator=",">
             <column header="ID" name="id" type="String"/>
         </loadData>

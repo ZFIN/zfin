@@ -17,7 +17,7 @@
     </changeSet>
     <!-- equivalent to:   \copy daniocell_mapping from 'ZFIN-8566-daniocell-map.csv' with csv header;-->
     <changeSet author="rtaylor" id="ZFIN-8566-02-load-csv">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1156/ZFIN-8566-daniocell-map.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1156/ZFIN-8566-daniocell-map.csv"
                   tableName="daniocell_mapping" encoding="UTF-8" quotchar='"'>
             <column header="dcm_symbol" name="dcm_symbol" type="String"/>
             <column header="dcm_mrkr_zdb_id" name="dcm_mrkr_zdb_id" type="String"/>

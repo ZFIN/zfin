@@ -5,10 +5,10 @@
   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
 
-  <include file="source/org/zfin/db/1077/load/qualle2/changelog/14119.sql"/>
-  <include file="source/org/zfin/db/1077/load/qualle2/changelog/createSangerLoadTable.sql"/>
-  <include file="source/org/zfin/db/1077/load/qualle2/changelog/sangerPreInputKnown.xml"/>
-  <include file="source/org/zfin/db/1077/load/qualle2/changelog/dropSangerLoadTable.sql"/>
-  <include file="source/org/zfin/db/1077/load/qualle2/changelog/loadSangerDataApril2016.sql"/>
+  <include file="db/liquibase/1077/load/qualle2/changelog/14119.sql"/>
+  <include file="db/liquibase/1077/load/qualle2/changelog/createSangerLoadTable.sql"/>
+  <include file="db/liquibase/1077/load/qualle2/changelog/sangerPreInputKnown.xml"/>
+  <include file="db/liquibase/1077/load/qualle2/changelog/dropSangerLoadTable.sql"/>
+  <include file="db/liquibase/1077/load/qualle2/changelog/loadSangerDataApril2016.sql"/>
   
 </databaseChangeLog>

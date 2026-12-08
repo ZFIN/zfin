@@ -7,7 +7,7 @@
 
 
     <changeSet author="rtaylor" id="ZFIN-8201a">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1136/ZFIN-8201-excel-import-table-nuclearreceptors-copie.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1136/ZFIN-8201-excel-import-table-nuclearreceptors-copie.csv"
                   schemaName="thisse"
                   tableName="excel_import_nuclear_receptors" encoding="UTF-8" quotchar='"'>
             <column header="NOMENCLATURE" name="nomenclature" type="String" />
@@ -21,7 +21,7 @@
         </loadData>
     </changeSet>
     <changeSet author="rtaylor" id="ZFIN-8201b">
-        <loadData file="source/org/zfin/db/postGmakePostloaddb/1136/ZFIN-8201-excel-import-zfish-ish-dbase-avril-2017-copy.csv"
+        <loadData file="db/liquibase/postGmakePostloaddb/1136/ZFIN-8201-excel-import-zfish-ish-dbase-avril-2017-copy.csv"
                   schemaName="thisse"
                   tableName="excel_import_zfish_ish_dbase_avril_2017" encoding="UTF-8" quotchar='"'>
             <column header="Clone name" name="clone_name" type="String"/>

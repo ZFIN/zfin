@@ -6,7 +6,7 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 
     <changeSet author="sierra" id="restore-efs-table">
-        <loadData file="source/org/zfin/db/load/1098/ChickenDance/efs.csv"
+        <loadData file="db/liquibase/load/1098/ChickenDance/efs.csv"
                   tableName="tmp_efs" encoding="UTF-8">
             <column name="efs_pk_id" type="Numeric"/>
             <column name="efs_xpatex_zdb_id" type="String"/>

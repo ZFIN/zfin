@@ -6,7 +6,7 @@
             {
                 "loadData": {
                     "catalogName": "waffle",
-                    "file": "/opt/zfin/www_homes/swirl/source/org/zfin/db/1077/load/pearl/",
+                    "file": "/opt/zfin/www_homes/swirl/db/liquibase/1077/load/pearl/",
                     "schemaName": "swirl",
                     "tableName": "tmp_term"
                 }

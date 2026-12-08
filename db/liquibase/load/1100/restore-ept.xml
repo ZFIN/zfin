@@ -6,7 +6,7 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 
     <changeSet author="sierra" id="restore-ept">
-        <loadData file="source/org/zfin/db/load/1100/ept_merge.csv"
+        <loadData file="db/liquibase/load/1100/ept_merge.csv"
                   tableName="tmp_expression_phenotype_term" encoding="UTF-8">
             <column name="ept_pk_id" type="Numeric"/>
             <column name="ept_relational_term" type="String"/>
