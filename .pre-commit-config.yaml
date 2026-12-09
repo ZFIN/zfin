@@ -29,3 +29,13 @@ repos:
         entry: bash -c 'crlf=$(git ls-files --eol | grep "^i/\(crlf\|mixed\)"); [ -z "$crlf" ] || { echo "$crlf"; exit 1; }'
         pass_filenames: false
         always_run: true
+
+      # Liquibase changelogs and their load data moved to db/liquibase/ in ZFIN-10334. A branch that
+      # predates the move merges cleanly with a new migration left under the old path, where nothing
+      # reads it, so the migration would silently never run. The gradle build has the same check
+      # (checkNoLegacyDbFiles).
+      - id: no-files-under-source-org-zfin-db
+        name: no files under source/org/zfin/db/ (Liquibase files live in db/liquibase/)
+        language: fail
+        entry: "Liquibase changelogs live in db/liquibase/ since ZFIN-10334; git mv these there:"
+        files: ^source/org/zfin/db/

@@ -123,7 +123,7 @@
             </fileset>
         </copy>
         <copy todir="${classbin.dir}">
-            <fileset dir="${source.dir}">
+            <fileset dir="${resources.dir}">
                 <include name="**/*.properties"/>
             </fileset>
         </copy>
@@ -331,7 +331,7 @@
 
     <target name="prepare-properties" description="Copy jaxb properties into class hierarchy">
         <copy todir="${classbin.dir}/">
-            <fileset dir="${source.dir}">
+            <fileset dir="${resources.dir}">
                 <include name="**/jaxb.properties"/>
                 <include name="**/bgm.ser"/>
             </fileset>

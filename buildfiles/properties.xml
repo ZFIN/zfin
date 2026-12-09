@@ -84,7 +84,7 @@
     <property name="conf.dir" value="${basedir}/conf"/>
 
     <!-- directory of the hibernate configuration files. -->
-    <property name="hibernate.conf.dir" value="${basedir}/source/org/zfin"/>
+    <property name="hibernate.conf.dir" value="${basedir}/src/main/resources/org/zfin"/>
 
     <!-- JVM args for all forked processes relating to unit tests -->
     <property name="junit.jvmargs" value="-Xmx128m"/>
