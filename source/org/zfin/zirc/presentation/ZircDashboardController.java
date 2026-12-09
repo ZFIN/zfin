@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.zfin.framework.HibernateUtil;
 import org.zfin.framework.presentation.LookupStrings;
+import org.zfin.framework.presentation.ZfinJSPFunctions;
 import org.zfin.infrastructure.Updates;
 import org.zfin.profile.Person;
 import org.zfin.repository.RepositoryFactory;
@@ -43,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 @Controller
 @RequestMapping("/zirc")
@@ -100,30 +102,35 @@ public class ZircDashboardController {
         // '-'+makeDomIdentifier(child), so "Mutation 1" / "General" links to
         // '#mutation-1-general' — matching the prefixed id SectionRenderer
         // emits when its config.idPrefix is set.
+        //
+        // The badges come from the payload, not from MutationStatusComputer
+        // directly, so the nav shows the same rolled-up statuses (open-comment
+        // overlay included) as the section headers (ZFIN-10673).
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, String>> mutationOverall =
+                (Map<String, Map<String, String>>) payload.get("mutationOverallStatus");
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, Map<String, String>>> mutationSections =
+                (Map<String, Map<String, Map<String, String>>>) payload.get("mutationSectionStatus");
         List<String> mutationLabels = new ArrayList<>();
         Map<String, List<String>> mutationSubSubSections = new LinkedHashMap<>();
-        Map<String, FieldStatus> mutationSubSectionStatus = new LinkedHashMap<>();
-        Map<String, Map<String, FieldStatus>> mutationSubSubSectionStatus = new LinkedHashMap<>();
-        // Same order as the Groups in ZircMutationFormSchema.uiSchema(), so the
-        // nav lists them in the order the card renders them.
-        List<String> mutationInnerGroups = List.of(
-                "General", "Mutagenesis",
-                "Genes", "Variants", "Genotyping Assays", "Phenotypes",
-                "Lethality", "Publications");
+        Map<String, Map<String, String>> mutationSubSectionStatus = new LinkedHashMap<>();
+        Map<String, Map<String, Map<String, String>>> mutationSubSubSectionStatus = new LinkedHashMap<>();
         if (submission.getMutations() != null) {
             int i = 1;
             for (Mutation mut : submission.getMutations()) {
-                String label = "Mutation " + (i++);
+                String label = mutationNavLabel(i++);
+                String mid = String.valueOf(mut.getId());
                 mutationLabels.add(label);
-                mutationSubSubSections.put(label, mutationInnerGroups);
+                mutationSubSubSections.put(label, MUTATION_NAV_GROUPS);
                 // Per-mutation overall status; navigationItem.tag renders it
                 // next to the sub-item via the zirc-status-badge tag.
-                FieldStatusResult mutationStatus = MutationStatusComputer.compute(mut);
-                mutationSubSectionStatus.put(label, mutationStatus.overall());
+                Map<String, String> overall = mutationOverall.get(mid);
+                if (overall != null) mutationSubSectionStatus.put(label, overall);
                 // Per-Group status under each mutation. Keys must match the
-                // inner-group labels above so dataPage's
+                // inner-group labels so dataPage's
                 // subSubSectionStatus[sub][subsub] lookup hits.
-                mutationSubSubSectionStatus.put(label, mutationStatus.bySection());
+                mutationSubSubSectionStatus.put(label, mutationSections.getOrDefault(mid, Map.of()));
             }
         }
         if (!mutationLabels.isEmpty()) {
@@ -166,12 +173,46 @@ public class ZircDashboardController {
     }
 
     /**
+     * The mutation card's Groups in the order the card renders them (same as
+     * ZircMutationFormSchema.uiSchema()), listed under each mutation in the nav.
+     */
+    private static final List<String> MUTATION_NAV_GROUPS = List.of(
+            "General", "Mutagenesis",
+            "Genes", "Variants", "Genotyping Assays", "Phenotypes",
+            "Lethality", "Publications");
+
+    private static String mutationNavLabel(int oneBasedIndex) {
+        return "Mutation " + oneBasedIndex;
+    }
+
+    /** The nav's anchor for a mutation, as navigationItem.tag builds it. */
+    private static String mutationNavHref(String label) {
+        return "#" + ZfinJSPFunctions.makeDomIdentifier(label);
+    }
+
+    /** The nav's anchor for a Group under a mutation, as dataPage.tag builds it. */
+    private static String mutationGroupNavHref(String label, String group) {
+        return mutationNavHref(label) + "-" + ZfinJSPFunctions.makeDomIdentifier(group);
+    }
+
+    private Map<String, Object> buildStatusPayload(LineSubmission submission) {
+        return buildStatusPayload(submission, commentService::openFieldKeys);
+    }
+
+    /**
      * Compute the full status payload: submission + per-aggregate field /
      * section status, the per-mutation overall, all with the open-comment
      * IN_PROGRESS overlay folded into fields and propagated into section /
-     * overall rollups.
+     * overall rollups. Also {@code mutationNav}: the left nav's entries under
+     * "Mutations" with their badges, which the page uses to rebuild that part
+     * of the server-rendered nav after a refetch.
+     *
+     * @param openFieldKeysLookup recIds → the {@link
+     *        org.zfin.zirc.service.ZircCommentService#fieldKey} of every field
+     *        whose latest comment is open
      */
-    private Map<String, Object> buildStatusPayload(LineSubmission submission) {
+    static Map<String, Object> buildStatusPayload(LineSubmission submission,
+                                                  Function<Collection<String>, Set<String>> openFieldKeysLookup) {
         FieldStatusResult status = LineSubmissionStatusComputer.compute(submission);
 
         Map<String, Map<String, Map<String, String>>> perMutationFieldStatus   = new LinkedHashMap<>();
@@ -238,7 +279,7 @@ public class ZircDashboardController {
         for (String id : perLesionFieldStatus.keySet())     allRecIds.add("ZIRC-LESION-" + id);
         for (String id : perAssayFieldStatus.keySet())      allRecIds.add("ZIRC-GA-" + id);
         for (String id : perPhenotypeFieldStatus.keySet())  allRecIds.add("ZIRC-PHEN-" + id);
-        Set<String> openFieldKeys = commentService.openFieldKeys(allRecIds);
+        Set<String> openFieldKeys = openFieldKeysLookup.apply(allRecIds);
 
         overlayOpenComments(submissionFieldStatus, submission.getZdbID(), openFieldKeys);
         overlayOpenCommentsPerEntity(perMutationFieldStatus,  "ZIRC-MUT-",    openFieldKeys);
@@ -264,26 +305,31 @@ public class ZircDashboardController {
         // submission's "Mutations" section.
         //
         // 1. Fold the field overlay into each leaf aggregate's own sections,
-        //    then take that entity's overall from its (now-overlaid) sections.
+        //    then take that entity's overall from its (now-overlaid) sections
+        //    AND fields. The child forms put their fields in label-less Groups,
+        //    which SchemaSections skips, so their section maps are empty and an
+        //    overall taken from sections alone never saw an open comment
+        //    (ZFIN-10673). The status computers roll overall up from fields for
+        //    the same reason.
         Map<String, Map<String, String>> geneOverall      = new LinkedHashMap<>();
         Map<String, Map<String, String>> lesionOverall    = new LinkedHashMap<>();
         Map<String, Map<String, String>> assayOverall      = new LinkedHashMap<>();
         Map<String, Map<String, String>> phenotypeOverall = new LinkedHashMap<>();
         perGeneSectionStatus.forEach((id, sectionJson) -> {
             mergeFieldOverlayIntoSections(sectionJson, perGeneFieldStatus.get(id), geneSections);
-            geneOverall.put(id, overallFromSections(sectionJson));
+            geneOverall.put(id, overallOf(sectionJson, perGeneFieldStatus.get(id)));
         });
         perLesionSectionStatus.forEach((id, sectionJson) -> {
             mergeFieldOverlayIntoSections(sectionJson, perLesionFieldStatus.get(id), lesionSections);
-            lesionOverall.put(id, overallFromSections(sectionJson));
+            lesionOverall.put(id, overallOf(sectionJson, perLesionFieldStatus.get(id)));
         });
         perAssaySectionStatus.forEach((id, sectionJson) -> {
             mergeFieldOverlayIntoSections(sectionJson, perAssayFieldStatus.get(id), assaySections);
-            assayOverall.put(id, overallFromSections(sectionJson));
+            assayOverall.put(id, overallOf(sectionJson, perAssayFieldStatus.get(id)));
         });
         perPhenotypeSectionStatus.forEach((id, sectionJson) -> {
             mergeFieldOverlayIntoSections(sectionJson, perPhenotypeFieldStatus.get(id), phenoSections);
-            phenotypeOverall.put(id, overallFromSections(sectionJson));
+            phenotypeOverall.put(id, overallOf(sectionJson, perPhenotypeFieldStatus.get(id)));
         });
 
         // 2. Per mutation: fold its own field overlay into its sections, then
@@ -334,7 +380,48 @@ public class ZircDashboardController {
         payload.put("assaySectionStatus",    perAssaySectionStatus);
         payload.put("phenotypeFieldStatus",  perPhenotypeFieldStatus);
         payload.put("phenotypeSectionStatus", perPhenotypeSectionStatus);
+
+        // Left nav under "Mutations": the same entries and badges
+        // viewLineSubmissionReact hands dataPage.tag. The nav is server-rendered,
+        // so the page rebuilds this part from each refetched payload; that
+        // keeps the badges current and picks up mutations added since the
+        // page loaded, including on a brand-new submission.
+        List<Map<String, Object>> mutationNav = new ArrayList<>();
+        if (submission.getMutations() != null) {
+            int i = 1;
+            for (Mutation mut : submission.getMutations()) {
+                String label = mutationNavLabel(i++);
+                String mid = String.valueOf(mut.getId());
+                Map<String, Map<String, String>> sections = perMutationSectionStatus.getOrDefault(mid, Map.of());
+                List<Map<String, Object>> groups = new ArrayList<>();
+                for (String group : MUTATION_NAV_GROUPS) {
+                    groups.add(navEntry(group, mutationGroupNavHref(label, group), sections.get(group)));
+                }
+                Map<String, Object> entry = navEntry(label, mutationNavHref(label), mutationOverallJson.get(mid));
+                entry.put("groups", groups);
+                mutationNav.add(entry);
+            }
+        }
+        payload.put("mutationNav", mutationNav);
         return payload;
+    }
+
+    private static Map<String, Object> navEntry(String title, String href, Map<String, String> status) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("title", title);
+        entry.put("href", href);
+        entry.put("status", status);
+        return entry;
+    }
+
+    /** Worst-of an entity's section and field badges; null when both are empty. */
+    private static Map<String, String> overallOf(Map<String, Map<String, String>> sectionJson,
+                                                 Map<String, Map<String, String>> fieldJson) {
+        Map<String, String> worst = overallFromSections(sectionJson);
+        if (fieldJson != null) {
+            for (Map<String, String> f : fieldJson.values()) worst = worseJson(worst, f);
+        }
+        return worst;
     }
 
     private static final ObjectMapper STATUS_PAYLOAD_MAPPER = new ObjectMapper();

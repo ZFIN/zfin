@@ -15,7 +15,7 @@
 
 <z:dataPage sections="${sections}" title="New Line Submission">
 
-    <jsp:attribute name="entityName">New Line Submission</jsp:attribute>
+    <jsp:attribute name="entityName"><span data-ls-title>New Line Submission</span></jsp:attribute>
 
     <jsp:attribute name="pageBar">
         <nav class="navbar navbar-light admin text-center border-bottom">
@@ -27,7 +27,9 @@
     <jsp:body>
 
         <div class="small text-uppercase text-muted">New Line Submission</div>
-        <h1>New Line Submission</h1>
+        <%-- data-ls-title: replaced with the line name (or ZDB ID) once the first save
+             creates the row, as the submission page shows it. --%>
+        <h1 data-ls-title>New Line Submission</h1>
 
         <%-- Single mount; the React component renders the section <section> blocks
              with anchor IDs that match the dataPage side nav. The component
