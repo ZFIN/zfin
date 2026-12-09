@@ -4,6 +4,7 @@ import org.apache.commons.exec.CommandLine;
 import org.apache.commons.exec.DefaultExecutor;
 import org.apache.commons.exec.ExecuteWatchdog;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.io.input.CountingInputStream;
 import org.apache.commons.net.ftp.FTP;
 import org.apache.commons.net.ftp.FTPClient;
 import org.apache.commons.net.ftp.FTPFile;
@@ -16,6 +17,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.SocketException;
 import java.net.URL;
@@ -265,20 +267,36 @@ public class DownloadService {
             URLConnection connection = remoteFile.openConnection();
             connection.setConnectTimeout(HTTP_CONNECT_TIMEOUT);
             connection.setReadTimeout(HTTP_READ_TIMEOUT);
+            // count the bytes that come off the connection: Content-Length counts the compressed bytes,
+            // also when the content is decompressed on the fly
+            CountingInputStream rawStream = new CountingInputStream(connection.getInputStream());
             InputStream inputStream ;
             if(isGzip){
-                inputStream = new GZIPInputStream(connection.getInputStream());
+                inputStream = new GZIPInputStream(rawStream);
             }
             else{
-                inputStream = connection.getInputStream();
+                inputStream = rawStream;
             }
 
             FileOutputStream fileOutputStream = new FileOutputStream(localFile);
 
             try {
                 IOUtils.copy(inputStream,fileOutputStream);
+                if (isGzip) {
+                    IOUtils.copy(rawStream, OutputStream.nullOutputStream()); // anything the gzip reader left unread
+                }
             } finally {
                 IOUtils.closeQuietly(inputStream);
+            }
+
+            // A server that closes the connection early gives the JDK a clean end of stream, so a short
+            // body would be kept as if complete. Only an http length that is known (not chunked) is checked.
+            long expectedLength = connection.getContentLengthLong();
+            if (connection instanceof HttpURLConnection && expectedLength >= 0 && rawStream.getByteCount() != expectedLength) {
+                IOUtils.closeQuietly(fileOutputStream);
+                localFile.delete();
+                throw new IOException("Incomplete download of " + remoteFile + ": expected " + expectedLength
+                        + " bytes (Content-Length) but received " + rawStream.getByteCount() + "; deleted " + localFile.getName());
             }
 
             long endTime = System.currentTimeMillis();
