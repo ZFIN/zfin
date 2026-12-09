@@ -27,3 +27,10 @@ drop table if exists temp_existing_talen_fmrel;
 drop table if exists expression_result_temp;
 drop table if exists expression_experiment_temp;
 drop table if exists expression_experiment_bkup;
+
+--changeset rtaylor:ZFIN-10650-drop-expression-pattern-figure-temp
+
+-- ZFIN-10650: the last expression mart working table. Only the expression mart
+-- scripts removed above wrote it (populateTables.sql) or emptied it (dropTables.sql).
+-- A separate changeset because the one above already ran on some databases.
+drop table if exists expression_pattern_figure_temp;
