@@ -98,6 +98,10 @@ import static org.zfin.repository.RepositoryFactory.getSequenceRepository;
  *   <li>{@code ATTRIBUTION_PUB_ID}: required, the ZDB-PUB ID the new records are attributed to.</li>
  *   <li>{@code BIOTYPE_OVERRIDES}: optional, {@code biotype=ZFIN type} pairs, comma separated, e.g.
  *   {@code vault_RNA=ncRNA,Y_RNA=ncRNA}.</li>
+ *   <li>{@code ENSEMBL_BASE_URL}: optional; fetch the files from here instead of {@value #EBI_BASE}, keeping the rest
+ *   of the path, e.g. {@code file:///path/to/mirror/} or {@code http://ftp.ebi.ac.uk/pub/ensemblorganisms/}. The run
+ *   is still recorded against the https load_file. Ignored with an upload. A load_file that does not start with
+ *   {@value #EBI_BASE} fails the run.</li>
  *   <li>{@code DRY_RUN}: anything but {@code false} only reports what would be done (the default).</li>
  * </ul>
  * Writes {@code ensembl_transcript_load_report.html} (an HTML report, see
@@ -116,6 +120,8 @@ import static org.zfin.repository.RepositoryFactory.getSequenceRepository;
 @Log4j2
 public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
 
+    /** Where the load_files of the load live; {@code ENSEMBL_BASE_URL} replaces this much of each source. */
+    public static final String EBI_BASE = "https://ftp.ebi.ac.uk/pub/ensemblorganisms/";
     public static final String LOAD_NAME = "Ensembl Transcripts";
     public static final String UPLOAD_PARAMETER = "TRANSCRIPT_FASTA_UPLOAD";
     public static final String REPORT_FILE = "ensembl_transcript_load_report.csv";
@@ -164,7 +170,7 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
     }
 
     /** A FASTA to load and where it came from. */
-    record Input(String source, Path file, Path xref, boolean uploaded) {
+    record Input(String source, Path file, Path xref, boolean uploaded, String fetchedFrom) {
     }
 
     /** What the xref file says about a transcript whose ENSDARG no gene carries; see {@link #xrefReport}. */
@@ -188,11 +194,13 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
     private final String assemblyFilter;
     private final Path uploadedFile;
     private final Path uploadedXref;
+    private final String baseUrl;
     private final Map<String, String> biotypeOverrides;
     private final Path outputDirectory;
 
     LoadEnsemblTranscriptsTask(Path uploadedFile, Path uploadedXref, String pubId, String assemblyFilter, Map<String, String> biotypeOverrides,
-                               boolean dryRun, Path outputDirectory) {
+                               boolean dryRun, Path outputDirectory, String baseUrl) {
+        this.baseUrl = baseUrl == null ? "" : baseUrl.trim();
         this.uploadedFile = uploadedFile;
         this.uploadedXref = uploadedXref;
         this.pubId = pubId;
@@ -211,7 +219,7 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
         boolean dryRun = !"false".equalsIgnoreCase(env("DRY_RUN"));
 
         LoadEnsemblTranscriptsTask task = new LoadEnsemblTranscriptsTask(
-                uploadedFile(), uploadedXref(), pubId, env("ASSEMBLY"), overrides, dryRun, Paths.get("."));
+                uploadedFile(), uploadedXref(), pubId, env("ASSEMBLY"), overrides, dryRun, Paths.get("."), env("ENSEMBL_BASE_URL"));
         task.initAll();
         task.run();
         System.exit(0);
@@ -279,11 +287,15 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
 
     void run() throws IOException {
         log.info("Ensembl transcript load: pub=" + pubId + " assembly=" + (assemblyFilter.isEmpty() ? "(all)" : assemblyFilter)
-                + " overrides=" + biotypeOverrides + " dryRun=" + dryRun);
+                + " overrides=" + biotypeOverrides + " dryRun=" + dryRun
+                + (baseUrl.isEmpty() ? "" : " baseUrl=" + baseUrl));
         Session session = HibernateUtil.currentSession();
         session.beginTransaction();
         List<ReportLine> report = new ArrayList<>();
         StringBuilder fileSummaries = new StringBuilder();
+        if (!baseUrl.isEmpty() && uploadedFile == null) {
+            fileSummaries.append("Files fetched from ").append(baseUrl).append(" instead of ").append(EBI_BASE).append('\n');
+        }
         Map<String, Integer> unmappedBiotypes = new TreeMap<>();
         List<XrefLine> xrefReport = new ArrayList<>();
         List<String> xrefUrls = new ArrayList<>();
@@ -312,7 +324,7 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
                 if (xref == null) {
                     fileSummaries.append("  no xref file, so no xref report for ").append(assembly).append('\n');
                 } else if (!input.uploaded()) {
-                    xrefUrls.add(xrefUrl(input.source()));
+                    xrefUrls.add(xrefUrl(input.fetchedFrom()));
                 }
                 load(session, fasta, xref, assembly, biotypeTypeIds, report, xrefReport, unmappedBiotypes);
                 fileSummaries.append("  ").append(report.size() - before).append(" report lines\n");
@@ -372,7 +384,10 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
     private List<Input> inputs(Session session) throws IOException {
         List<Input> inputs = new ArrayList<>();
         if (uploadedFile != null) {
-            inputs.add(new Input(LoadFileRegistry.MANUAL_UPLOAD_SOURCE, uploadedFile, uploadedXref, true));
+            inputs.add(new Input(LoadFileRegistry.MANUAL_UPLOAD_SOURCE, uploadedFile, uploadedXref, true, null));
+            if (!baseUrl.isEmpty()) {
+                log.info("ENSEMBL_BASE_URL is ignored: an uploaded file is loaded, nothing is downloaded");
+            }
             return inputs;
         }
         List<String> sources = session.createQuery("""
@@ -383,15 +398,36 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
             throw new IllegalStateException("The '" + LOAD_NAME + "' load has no http load_file to download. "
                     + "Upload a file instead, or add the URL to load_file.");
         }
+        List<String> fetchFrom = new ArrayList<>();
+        for (String source : sources) {
+            fetchFrom.add(rewrite(source, baseUrl));   // all of them, before the first download
+        }
         DownloadService downloads = new DownloadService();
         int n = 0;
         for (String source : sources) {
+            String fetched = fetchFrom.get(n);
             File local = outputDirectory.resolve("ensembl_transcripts_" + (++n) + ".fa.bgz").toFile();
-            log.info("Downloading " + source);
-            downloads.downloadFileIfChanged(local, new URL(source));
-            inputs.add(new Input(source, local.toPath(), downloadXref(downloads, source, n), false));
+            log.info(fetched.equals(source) ? "Downloading " + source : "Downloading " + fetched + " (for " + source + ")");
+            downloads.downloadFileIfChanged(local, new URL(fetched));
+            inputs.add(new Input(source, local.toPath(), downloadXref(downloads, fetched, n), false, fetched));
         }
         return inputs;
+    }
+
+    /**
+     * The URL to fetch a load_file source from: the source itself, or with {@link #EBI_BASE} replaced by {@code base}
+     * (a trailing slash is optional). With a base set, a source that does not start with {@link #EBI_BASE} is an error.
+     */
+    static String rewrite(String source, String base) {
+        if (base == null || base.isBlank()) {
+            return source;
+        }
+        if (!source.startsWith(EBI_BASE)) {
+            throw new IllegalStateException("ENSEMBL_BASE_URL is set, but the load_file " + source
+                    + " does not start with " + EBI_BASE + ", so it cannot be rewritten");
+        }
+        String trimmed = base.trim();
+        return (trimmed.endsWith("/") ? trimmed : trimmed + "/") + source.substring(EBI_BASE.length());
     }
 
     /** Where Ensembl publishes the xref file that goes with a FASTA: beside it. */
@@ -431,7 +467,8 @@ public class LoadEnsemblTranscriptsTask extends AbstractScriptWrapper {
         fileLog.setMd5(md5(input.file()));
         Matcher release = RELEASE.matcher(input.source());
         fileLog.setReleaseNumber(release.find() ? release.group(1) : null);
-        fileLog.setNotes(fasta.assembly() + ", " + fasta.entries().size() + " transcripts, attributed to " + pubId);
+        fileLog.setNotes(fasta.assembly() + ", " + fasta.entries().size() + " transcripts, attributed to " + pubId
+                + (input.uploaded() || input.source().equals(input.fetchedFrom()) ? "" : ", fetched from " + input.fetchedFrom()));
         fileLog.setProcessedDate(new Date());
         session.persist(fileLog);
     }

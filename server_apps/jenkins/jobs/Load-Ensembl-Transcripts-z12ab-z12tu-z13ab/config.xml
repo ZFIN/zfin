@@ -60,6 +60,12 @@ DRY_RUN is on by default: the run reports what it would do and writes nothing. R
                     <defaultValue></defaultValue>
                     <trim>true</trim>
                 </hudson.model.StringParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>ENSEMBL_BASE_URL</name>
+                    <description>Optional. Fetch the Ensembl files from here instead of https://ftp.ebi.ac.uk/pub/ensemblorganisms/, keeping the rest of the path. Runs are still recorded against the https load_file. Examples: file:///opt/zfin/.../ensembl-mirror/ (files copied onto the VM in the same folder layout) or http://ftp.ebi.ac.uk/pub/ensemblorganisms/ (a workaround when https is blocked; http is unencrypted). Leave blank to download from Ensembl.</description>
+                    <defaultValue></defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
                 <hudson.model.BooleanParameterDefinition>
                     <name>DRY_RUN</name>
                     <description>Only report what would be loaded; write nothing to the database. Turn off to load.</description>
