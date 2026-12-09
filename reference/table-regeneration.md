@@ -72,22 +72,17 @@ Called from `regen.sh`. Uses timestamped `_old_` naming with cleanup support.
 
 ### Managed by `refreshPhenotypeMart.sql`
 
-Called from the phenotype mart warehouse refresh (not `regen.sh`). Uses timestamped `_old_` naming with cleanup support. Wrapped in a `DO $$` block rather than a named function.
+Called from the phenotype mart warehouse refresh (`regenPhenotypeMart.sh`, Jenkins `Regenerate-Phenotype-Mart_d`), not `regen.sh`. No table swap: the live tables are updated in place (ZFIN-10350).
 
 | Live Table | Staging Table | Source File |
 |------------|---------------|-------------|
-| `phenotype_source_generated` | `phenotype_source_generated_temp` | `server_apps/DB_maintenance/warehouse/phenotypeMart/refreshPhenotypeMart.sql` |
-| `phenotype_observation_generated` | `phenotype_observation_generated_temp` | (same file) |
-| `phenotype_generated_curated_mapping` | `phenotype_generated_curated_mapping_temp` | (same file) |
+| `phenotype_source_generated` | `phenotype_source_generated_staging` | `lib/DB_functions/regen_phenotype_mart.sql` |
+| `phenotype_observation_generated` | `phenotype_observation_generated_staging` | (same file) |
+| `phenotype_generated_curated_mapping` | `phenotype_generated_curated_mapping_staging` | (same file) |
 
 **Purpose**: The phenotype data mart. `phenotype_source_generated` holds source-level facts (genox, figure, stages). `phenotype_observation_generated` holds observation-level facts (entities, quality, relations). `phenotype_generated_curated_mapping` maps generated records to curated source IDs.
 
-**FK dependency order**: These tables have foreign key relationships, so the swap order matters:
-1. `phenotype_generated_curated_mapping` (no inbound FKs — renamed first)
-2. `phenotype_observation_generated` (has FK to `phenotype_source_generated`)
-3. `phenotype_source_generated` (parent — renamed after children are detached)
-
-Each table also has a `*_bkup` table that is populated before the swap as a safety net.
+**Two transactions**: `regen_phenotype_mart_populate_temp_tables()` truncates and refills the three `*_staging` tables and commits (its own `psql` call). `regen_phenotype_mart()` (via `refreshPhenotypeMart.sql`) then applies them to the live tables by natural key (insert new, update changed names, delete gone), keeping `pg_id`/`psg_id` stable, and truncates the staging tables in the same transaction. The staging tables are permanent so a failed apply can be retried without rebuilding; after a successful apply they are empty. They were named `*_temp` until ZFIN-10650.
 
 ### Using Older Simple Rename (No Timestamp, No Cleanup)
 
