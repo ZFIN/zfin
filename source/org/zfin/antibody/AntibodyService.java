@@ -158,7 +158,7 @@ public class AntibodyService {
         List<String> toDelete = new ArrayList<>(CollectionUtils.subtract(existingIDs, listOfIDs));
         List<String> toAdd = new ArrayList<>(CollectionUtils.subtract(listOfIDs, existingIDs));
 
-        int count = getMarkerRepository().deleteMarkerDBLinksByIDList(refDB, toDelete);
+        int count = getMarkerRepository().deleteMarkerDBLinksByIDList(antibody.getZdbID(), refDB, toDelete);
 
         for (String newRegistryID : toAdd) {
             MarkerDBLink mdb = new MarkerDBLink();

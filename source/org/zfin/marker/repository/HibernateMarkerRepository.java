@@ -2050,12 +2050,17 @@ public class HibernateMarkerRepository implements MarkerRepository {
     }
 
     public List<String> getABRegIDs(String zdbID) {
-        Session session = HibernateUtil.currentSession();
-        CriteriaBuilder cb = session.getCriteriaBuilder();
-        CriteriaQuery<String> query = cb.createQuery(String.class);
-        Root<DBLink> root = query.from(DBLink.class);
-        query.select(root.get("accessionNumber")).where(cb.and(cb.equal(root.get("dataZdbID"), zdbID), cb.like(root.get("accessionNumber"), "AB%"))).orderBy(cb.desc(root.get("accessionNumber")));
-        return session.createQuery(query).getResultList();
+        // only Antibody Registry links: another foreign DB's accession can also start with "AB"
+        return HibernateUtil.currentSession().createQuery("""
+                select d.accessionNumber from DBLink d
+                 where d.dataZdbID = :markerId
+                   and d.referenceDatabase.foreignDB.dbName = :foreignDb
+                   and d.accessionNumber like 'AB%'
+                 order by d.accessionNumber desc
+                """, String.class)
+            .setParameter("markerId", zdbID)
+            .setParameter("foreignDb", ForeignDB.AvailableName.ABREGISTRY)
+            .getResultList();
     }
 
     public List<LinkDisplay> getMarkerLinkDisplay(String dbLinkId) {
@@ -2848,8 +2853,18 @@ public class HibernateMarkerRepository implements MarkerRepository {
     }
 
     @Override
-    public int deleteMarkerDBLinksByIDList(ReferenceDatabase referenceDatabase, List<String> ids) {
-        List<MarkerDBLink> dbLinks = getMarkerDBLinksInList(referenceDatabase, ids);
+    public int deleteMarkerDBLinksByIDList(String markerZdbID, ReferenceDatabase referenceDatabase, List<String> ids) {
+        if (CollectionUtils.isEmpty(ids)) {
+            return 0;
+        }
+        // scoped to this marker: other markers can hold a link with the same accession
+        List<MarkerDBLink> dbLinks = HibernateUtil.currentSession().createQuery(
+                "from MarkerDBLink where marker.zdbID = :markerId and referenceDatabase = :refDb and accessionNumber in (:ids)",
+                MarkerDBLink.class)
+            .setParameter("markerId", markerZdbID)
+            .setParameter("refDb", referenceDatabase)
+            .setParameterList("ids", ids)
+            .getResultList();
         if (CollectionUtils.isEmpty(dbLinks)) {
             return 0;
         }
