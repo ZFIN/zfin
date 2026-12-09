@@ -1,4 +1,4 @@
--- Incrementally apply the freshly-recomputed *_temp tables onto the live
+-- Incrementally apply the freshly-recomputed *_staging tables onto the live
 -- phenotype mart tables, matching on NATURAL keys so existing rows keep their
 -- bigint pg_id / psg_id across runs: insert new rows, update changed
 -- denormalised name columns in place, delete gone rows. No table swap and no
@@ -12,7 +12,7 @@
 --           UPDATE payload.
 --   pgcm -- (psg natural key + source + type); insert / delete only.
 --
--- The *_temp surrogate ids differ from live's, so temp rows are resolved onto
+-- The *_staging surrogate ids differ from live's, so temp rows are resolved onto
 -- the live pg_id via the psg natural key before pog/pgcm are matched. That
 -- resolution is done once, into the _psg_resolved (temp_pg_id -> live_pg_id)
 -- mapping the orchestrator builds after the psg insert; pog and pgcm then look
@@ -38,7 +38,7 @@ DECLARE n int;
 BEGIN
     INSERT INTO phenotype_source_generated (pg_genox_zdb_id, pg_fig_zdb_id, pg_start_stg_zdb_id, pg_end_stg_zdb_id)
     SELECT t.pg_genox_zdb_id, t.pg_fig_zdb_id, t.pg_start_stg_zdb_id, t.pg_end_stg_zdb_id
-      FROM phenotype_source_generated_temp t
+      FROM phenotype_source_generated_staging t
      WHERE NOT EXISTS (
        SELECT 1 FROM phenotype_source_generated l
         WHERE coalesce(l.pg_genox_zdb_id,'')    = coalesce(t.pg_genox_zdb_id,'')
@@ -57,7 +57,7 @@ DECLARE n int;
 BEGIN
     DELETE FROM phenotype_source_generated l
      WHERE NOT EXISTS (
-       SELECT 1 FROM phenotype_source_generated_temp t
+       SELECT 1 FROM phenotype_source_generated_staging t
         WHERE coalesce(t.pg_genox_zdb_id,'')    = coalesce(l.pg_genox_zdb_id,'')
           AND coalesce(t.pg_fig_zdb_id,'')      = coalesce(l.pg_fig_zdb_id,'')
           AND coalesce(t.pg_start_stg_zdb_id,'') = coalesce(l.pg_start_stg_zdb_id,'')
@@ -86,7 +86,7 @@ BEGIN
                  t.psg_e1a_zdb_id, t.psg_e1_relation_name, t.psg_e1b_zdb_id,
                  t.psg_e2a_zdb_id, t.psg_e2_relation_name, t.psg_e2b_zdb_id,
                  t.psg_tag, t.psg_quality_zdb_id, t.psg_pre_eap_phenotype) AS k
-      FROM phenotype_observation_generated_temp t
+      FROM phenotype_observation_generated_staging t
       JOIN _psg_resolved r ON r.temp_pg_id = t.psg_pg_id;
     CREATE INDEX ON _pog_desired (k);
 
@@ -148,7 +148,7 @@ BEGIN
     CREATE TEMP TABLE _pgcm_desired ON COMMIT DROP AS
     SELECT r.live_pg_id AS pgcm_pg_id, t.pgcm_source_id, t.pgcm_id_type,
            concat_ws('|', r.live_pg_id::text, coalesce(t.pgcm_source_id,''), coalesce(t.pgcm_id_type,'')) AS k
-      FROM phenotype_generated_curated_mapping_temp t
+      FROM phenotype_generated_curated_mapping_staging t
       JOIN _psg_resolved r ON r.temp_pg_id = t.pgcm_pg_id;
     CREATE INDEX ON _pgcm_desired (k);
 
@@ -191,7 +191,7 @@ BEGIN
     -- dropped) and 1:1 (both sides have unique natural keys). pog/pgcm consume it.
     CREATE TEMP TABLE _psg_resolved ON COMMIT DROP AS
     SELECT tpsg.pg_id AS temp_pg_id, lpsg.pg_id AS live_pg_id
-      FROM phenotype_source_generated_temp tpsg
+      FROM phenotype_source_generated_staging tpsg
       JOIN phenotype_source_generated lpsg
         ON coalesce(lpsg.pg_genox_zdb_id,'')    = coalesce(tpsg.pg_genox_zdb_id,'')
        AND coalesce(lpsg.pg_fig_zdb_id,'')      = coalesce(tpsg.pg_fig_zdb_id,'')
@@ -208,6 +208,14 @@ BEGIN
 
     UPDATE warehouse_run_tracking SET wrt_last_loaded_date = now()
      WHERE wrt_mart_name = 'phenotype mart';
+
+    -- The staging rows are applied; nothing reads them after this (the next run's
+    -- populate truncates them anyway). Emptying them here, in the apply's own
+    -- transaction, means a failed apply rolls this back too and keeps the staging
+    -- data for a retry, while a successful one doesn't leave ~400 MB sitting idle.
+    TRUNCATE phenotype_source_generated_staging,
+             phenotype_observation_generated_staging,
+             phenotype_generated_curated_mapping_staging;
 
     RAISE NOTICE 'phenotype mart applied: psg +% -%, pog +% ~% -%, pgcm +% -%',
         psg_ins, psg_del, pog_ins, pog_upd, pog_del, pgcm_ins, pgcm_del;
