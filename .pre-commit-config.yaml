@@ -11,6 +11,17 @@ repos:
     hooks:
       - id: check-added-large-files   # large files belong in Git LFS or outside the repo
         args: [--maxkb=1024, --enforce-all]
+        # Historical migration data under db/liquibase/ (moved from source/org/zfin/db/ in ZFIN-10334).
+        # These files already ran; changing their bytes changes the Liquibase checksums of the changesets
+        # that load them (and LFS would too), so they are excluded by exact path. New files under
+        # db/liquibase/ stay checked.
+        exclude: |
+          (?x)^(
+            db/liquibase/load/1126/zfin-7704-record-attribution-and-updates-log\.sql|
+            db/liquibase/postGmakePostloaddb/1162/transcript-name-ensembl\.txt|
+            db/liquibase/postGmakePostloaddb/1170/mart_export_transcripts\.txt|
+            db/liquibase/postGmakePostloaddb/1170/ZFIN-9688-02-restore\.csv
+          )$
       - id: check-case-conflict       # names that differ only in case break checkouts on macOS
       - id: check-merge-conflict      # leftover <<<<<<< / >>>>>>> markers
         args: [--assume-in-merge]
@@ -20,6 +31,19 @@ repos:
     hooks:
       - id: editorconfig-checker      # the rules in .editorconfig
         alias: ec
+        # Historical migration data under db/liquibase/ (moved from source/org/zfin/db/ in ZFIN-10334).
+        # These files already ran; changing their bytes changes the Liquibase checksums of the changesets
+        # that load them (and LFS would too), so they are excluded by exact path. New files under
+        # db/liquibase/ stay checked.
+        exclude: |
+          (?x)^(
+            db/liquibase/examples/load/pearl/changelog/feature_comments\.txt|
+            db/liquibase/examples/postGmakePostloaddb/pearl/changelog/feature_comments\.txt|
+            db/liquibase/postGmakePostloaddb/1085/ghost/drclonedis|
+            db/liquibase/postGmakePostloaddb/1085/ghost/drclonedis\.unl|
+            db/liquibase/postGmakePostloaddb/1085/ghost/notinactive|
+            db/liquibase/postGmakePostloaddb/1136/ZFIN-8233-filemaker-export-clon-class-2014\.csv
+          )$
 
   - repo: local
     hooks:
