@@ -91,7 +91,8 @@ update ncbi_gene_load
 alter table ncbi_gene_load 
   alter column sequence_length type integer USING sequence_length::integer;
 
-update ncbi_gene_load set zdb_id = get_id_and_insert_active_data('DBLINK');
+-- ZFIN-10368: zdb_id is not allocated here any more. Links that already exist keep their id (matched below);
+-- ids are allocated only for the links that are really new.
 
 -- If there are any duplicates in the load file but with different load_pub_zdb_id, we want to keep the one with the highest priority load pub
 -- Priority order is the precedence in load_publication: the RNA publication, then the Ensembl supplements (GRCz11, then GRCz12), then Vega.
@@ -184,28 +185,9 @@ DELETE FROM ncbi_gene_delete
     FROM ncbi_gene_delete_to_preserve
 );
 
--- ▄▖▖ ▖▄   ▄▖▄▖▄▖▄▖▄▖▄▖▖▖▄▖
--- ▙▖▛▖▌▌▌  ▙▌▙▘▙▖▚ ▙▖▙▘▌▌▙▖
--- ▙▖▌▝▌▙▘  ▌ ▌▌▙▖▄▌▙▖▌▌▚▘▙▖
-
-
-\echo 'Deleting from reference_protein';
-\copy (select * from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete)) to 'referenceProteinDeletes.unl' (delimiter '|');
-delete from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete);
---!echo 'Delete from zdb_active_data table and cause delete cascades on db_link records'
-delete from zdb_active_data where zactvd_zdb_id in (select * from ncbi_gene_delete);
-
---!echo 'Delete from record_attribution table for those manually curated records but attributed to load publication'
-
-delete from record_attribution
- where recattrib_source_zdb_id in ('ZDB-PUB-020723-3')
-   and exists (select 'x' from db_link
-                where recattrib_data_zdb_id = dblink_zdb_id 
-                  and (dblink_linked_recid like 'ZDB-GENE%' or dblink_linked_recid like '%RNAG%')
-                  and dblink_fdbcont_zdb_id in ('ZDB-FDBCONT-040412-37','ZDB-FDBCONT-040412-42','ZDB-FDBCONT-040412-36')
-              )
-   and not exists (select 'x' from ncbi_dblink_to_preserve where prsv_dblink_zdb_id = recattrib_data_zdb_id);
-
+-- ZFIN-10368: the conflict resolution now runs before the deletes. It only looks at links attributed to a
+-- curator publication, which are never in the delete list, so the order does not change what it finds; but it has
+-- to finish before we decide which existing links the load list still contains.
 --
 -- ▄▖▄▖▖ ▖▄▖▖ ▄▖▄▖▄▖▄▖
 -- ▌ ▌▌▛▖▌▙▖▌ ▐ ▌ ▐ ▚
@@ -269,6 +251,62 @@ DELETE FROM ncbi_gene_load WHERE fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
 --     zactvd_zdb_id IN (SELECT dblink_zdb_id FROM many_to_many_conflicts);
 
 -- END CONFLICT RESOLUTION FOR NCBI GENE IDS
+
+-- ZFIN-10368: match first, then act.
+-- An existing link in the delete list whose key (gene, accession, foreign db) is also in the load list is not
+-- deleted and re-created with a new id: it keeps its dblink_zdb_id, and its dblink_info text and date
+-- ("uncurated: NCBI gene load <date>") now mean "first loaded", not "last confirmed". Only its length and its
+-- attribution (which load publication found it) are brought up to date.
+-- (toLoad.unl has an empty third column; it is not an id)
+update ncbi_gene_load set zdb_id = null where zdb_id = '';
+
+create temp table ncbi_gene_delete_all as select delete_dblink_zdb_id from ncbi_gene_delete;
+
+create temp table ncbi_gene_matched as
+select g.delete_dblink_zdb_id as dblink_zdb_id, l.load_pub_zdb_id, l.sequence_length
+  from ncbi_gene_delete g
+  join db_link d on d.dblink_zdb_id = g.delete_dblink_zdb_id
+  join ncbi_gene_load l on l.mapped_zdb_gene_id = d.dblink_linked_recid
+                       and l.ncbi_accession = d.dblink_acc_num
+                       and l.fdbcont_zdb_id = d.dblink_fdbcont_zdb_id;
+create unique index ncbi_gene_matched_id on ncbi_gene_matched (dblink_zdb_id);
+
+update ncbi_gene_load l
+   set zdb_id = m.dblink_zdb_id
+  from ncbi_gene_matched m, db_link d
+ where d.dblink_zdb_id = m.dblink_zdb_id
+   and l.mapped_zdb_gene_id = d.dblink_linked_recid
+   and l.ncbi_accession = d.dblink_acc_num
+   and l.fdbcont_zdb_id = d.dblink_fdbcont_zdb_id;
+
+delete from ncbi_gene_delete where delete_dblink_zdb_id in (select dblink_zdb_id from ncbi_gene_matched);
+
+-- ▄▖▖ ▖▄   ▄▖▄▖▄▖▄▖▄▖▄▖▖▖▄▖
+-- ▙▖▛▖▌▌▌  ▙▌▙▘▙▖▚ ▙▖▙▘▌▌▙▖
+-- ▙▖▌▝▌▙▘  ▌ ▌▌▙▖▄▌▙▖▌▌▚▘▙▖
+
+
+\echo 'Deleting from reference_protein';
+-- (ZFIN-10368: the reference_protein rows of links that are kept are still removed, as before; ncbi_gene_delete_all is the
+-- delete list before matching.)
+\copy (select * from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete_all)) to 'referenceProteinDeletes.unl' (delimiter '|');
+delete from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete_all);
+--!echo 'Delete from zdb_active_data table and cause delete cascades on db_link records'
+delete from zdb_active_data where zactvd_zdb_id in (select * from ncbi_gene_delete);
+
+--!echo 'Delete from record_attribution table for those manually curated records but attributed to load publication'
+
+delete from record_attribution
+ where recattrib_source_zdb_id in ('ZDB-PUB-020723-3')
+   and exists (select 'x' from db_link
+                where recattrib_data_zdb_id = dblink_zdb_id 
+                  and (dblink_linked_recid like 'ZDB-GENE%' or dblink_linked_recid like '%RNAG%')
+                  and dblink_fdbcont_zdb_id in ('ZDB-FDBCONT-040412-37','ZDB-FDBCONT-040412-42','ZDB-FDBCONT-040412-36')
+              )
+   and not exists (select 'x' from ncbi_dblink_to_preserve where prsv_dblink_zdb_id = recattrib_data_zdb_id)
+   -- ZFIN-10368: a kept link is not re-created, so it keeps its attribution (corrected below if the load publication changed)
+   and not exists (select 'x' from ncbi_gene_matched where dblink_zdb_id = recattrib_data_zdb_id);
+
 --
 -- ▄▖▖ ▖▄   ▄▖▄▖▖ ▖▄▖▖ ▄▖▄▖▄▖▄▖
 -- ▙▖▛▖▌▌▌  ▌ ▌▌▛▖▌▙▖▌ ▐ ▌ ▐ ▚
@@ -276,18 +314,83 @@ DELETE FROM ncbi_gene_load WHERE fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
 --
 
 
-\echo 'Skipping duplicate entries in db_link table for the new records that would violate key:';
+-- ZFIN-10368: kept links: bring length and attribution up to date (the old path got both from re-creating the row).
+create temp table ncbi_gene_counts as
+select (select count(*) from ncbi_gene_matched) as kept, 0::bigint as length_updated, 0::bigint as attrib_removed, 0::bigint as attrib_added;
+
+-- db_link's trigger derives the stored length from accession_bank when it knows the accession, whatever the load says,
+-- so a kept link needs an update only when the length the trigger would store differs from the one it has now.
+-- (Comparing the load's length instead would rewrite those rows on every run.)
+with up as (
+  update db_link d
+     set dblink_length = m.sequence_length
+    from ncbi_gene_matched m
+    cross join lateral get_genbank_dblink_length_type(
+        (select dd.dblink_acc_num from db_link dd where dd.dblink_zdb_id = m.dblink_zdb_id),
+        m.sequence_length,
+        (select dd.dblink_fdbcont_zdb_id from db_link dd where dd.dblink_zdb_id = m.dblink_zdb_id)) f
+   where d.dblink_zdb_id = m.dblink_zdb_id
+     and f.vdblinklengthout is distinct from d.dblink_length
+  returning 1)
+update ncbi_gene_counts set length_updated = (select count(*) from up);
+
+-- the load publication that found a kept link may have changed (precedence): keep exactly the current one
+with del as (
+  delete from record_attribution ra
+   using ncbi_gene_matched m
+   where ra.recattrib_data_zdb_id = m.dblink_zdb_id
+     and ra.recattrib_source_zdb_id <> m.load_pub_zdb_id
+     and ra.recattrib_source_zdb_id in (select pub_zdb_id from ncbi_load_pub where load_managed)
+  returning 1)
+update ncbi_gene_counts set attrib_removed = (select count(*) from del);
+
+with ins as (
+  insert into record_attribution (recattrib_data_zdb_id, recattrib_source_zdb_id)
+  select m.dblink_zdb_id, m.load_pub_zdb_id
+    from ncbi_gene_matched m
+   where not exists (select 1 from record_attribution ra
+                      where ra.recattrib_data_zdb_id = m.dblink_zdb_id
+                        and ra.recattrib_source_zdb_id = m.load_pub_zdb_id)
+  returning 1)
+update ncbi_gene_counts set attrib_added = (select count(*) from ins);
+
+-- New links: only rows that match no existing link get an id (a row that matches a link that is not in the delete
+-- list, e.g. a curated one, was skipped by "on conflict do nothing" before, but still got an id and an attribution
+-- that pointed at nothing).
+create temp table ncbi_gene_new as
+select l.*
+  from ncbi_gene_load l
+ where l.zdb_id is null
+   and not exists (select 1 from db_link d
+                    where d.dblink_linked_recid = l.mapped_zdb_gene_id
+                      and d.dblink_acc_num = l.ncbi_accession
+                      and d.dblink_fdbcont_zdb_id = l.fdbcont_zdb_id);
+
+update ncbi_gene_new set zdb_id = get_id_and_insert_active_data('DBLINK');
+
 \echo 'Insert the new records into db_link table';
 insert into db_link (dblink_linked_recid, dblink_acc_num, dblink_acc_num_display, dblink_info, dblink_zdb_id, dblink_length, dblink_fdbcont_zdb_id) 
 select mapped_zdb_gene_id, ncbi_accession, ncbi_accession, 'uncurated: NCBI gene load ' || now(), zdb_id, sequence_length, fdbcont_zdb_id 
-  from ncbi_gene_load
+  from ncbi_gene_new
     ON CONFLICT (dblink_linked_recid, dblink_acc_num, dblink_fdbcont_zdb_id) DO NOTHING;
 
 --! echo "Attribute the new db_link records to one of the 2 load publications, depending on what kind of mapping"
 
 insert into record_attribution (recattrib_data_zdb_id, recattrib_source_zdb_id)
 select zdb_id, load_pub_zdb_id 
-  from ncbi_gene_load;
+  from ncbi_gene_new;
+
+do $$
+declare c record;
+begin
+  select * into c from ncbi_gene_counts;
+  raise notice 'ZFIN-10368: NCBI gene load: db_link kept=%, deleted=%, inserted=%, length updated=%, attribution changed (removed=%, added=%)',
+     c.kept,
+     (select count(*) from ncbi_gene_delete),
+     (select count(*) from ncbi_gene_new),
+     c.length_updated,
+     c.attrib_removed, c.attrib_added;
+end $$;
 
 --! echo "Dump all the GenPept accession associated with genes at ZFIN that are still attributed to a non-load pub"
 
