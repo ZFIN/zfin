@@ -29,6 +29,15 @@ if [ $? -ne 0 ]; then
     exit 1;
 fi
 
+# expression_term_fast_search is now updated in place (ZFIN-10368); the xpatfs_old copy
+# the old swap left behind is dropped here (and by migration 1189/0040). A no-op once gone.
+echo "Cleaning xpatfs_old";
+echo "select regen_cleanup_renamed_tables('xpatfs_old')" | ${PGBINDIR}/psql -v ON_ERROR_STOP=1 $DBNAME;
+if [ $? -ne 0 ]; then
+    echo "regen_cleanup_renamed_tables('xpatfs_old') failed";
+    exit 1;
+fi
+
 # The phenotype_*_generated tables are now maintained by an incremental apply
 # (refreshPhenotypeMart.sql) rather than rename-and-swap, so they no longer
 # create *_old_ tables. Copies left from before that change (4 of each, with

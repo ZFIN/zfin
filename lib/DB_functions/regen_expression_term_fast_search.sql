@@ -1,125 +1,96 @@
-Create or replace function regen_expression_term_fast_search()
+-- Regenerate expression_term_fast_search incrementally (ZFIN-10368), as the
+-- phenotype mart tables are (ZFIN-10350): build the state the table should be in
+-- (expression_term_fast_search_desired), then delete the live rows no longer
+-- wanted, update the changed ones and insert the new ones, in this one
+-- function call (one transaction). The live table is never renamed or
+-- recreated, so readers are not blocked and its indexes persist.
+--
+-- Natural key (unique, migration 1189/0040): (etfs_xpatres_pk_id, etfs_term_zdb_id).
+-- etfs_is_xpatres_term is not part of the key, so it can be UPDATEd.
+-- etfs_pk_id and etfs_created_date are assigned only on insert.
+create or replace function regen_expression_term_fast_search()
   returns int as $log$
+  declare
+    n_desired bigint;
+    n_deleted bigint;
+    n_updated bigint;
+    n_inserted bigint;
+  begin
+    drop table if exists expression_term_fast_search_desired;
 
-  declare zdbFlagReturn int;
+    -- Every ancestor term (via all_term_contains, which includes the term itself) of the
+    -- super- and subterm of each expression result in a wild-type, standard-or-generic-control
+    -- experiment with an antibody. The flag marks the result's own super/sub term.
+    create table expression_term_fast_search_desired as
+    select xpatres_pk_id as etfs_xpatres_pk_id,
+           alltermcon_container_zdb_id as etfs_term_zdb_id,
+           -- coalesce: a NULL subterm must give false, not NULL
+           coalesce(bool_or(alltermcon_container_zdb_id = xpatres_superterm_zdb_id
+                            or alltermcon_container_zdb_id is not distinct from xpatres_subterm_zdb_id), false) as etfs_is_xpatres_term
+    from (
+        select xpatres_pk_id, xpatres_superterm_zdb_id, xpatres_subterm_zdb_id,
+               alltermcon_container_zdb_id
+        from expression_result2
+        join all_term_contains on alltermcon_contained_zdb_id = xpatres_superterm_zdb_id
+        join expression_figure_stage on xpatres_efs_id = efs_pk_id
+        join expression_experiment2 on xpatex_zdb_id = efs_xpatex_zdb_id
+        join fish_experiment on genox_zdb_id = xpatex_genox_zdb_id
+        join fish on genox_fish_zdb_id = fish_zdb_id
+        join genotype on fish_genotype_zdb_id = geno_zdb_id
+        where xpatres_expression_found = 't'
+          and xpatex_atb_zdb_id is not null
+          and genox_is_std_or_generic_control = 't'
+          and fish.fish_is_wildtype = 't'
+          and geno_is_wildtype = 't'
+        union all
+        select xpatres_pk_id, xpatres_superterm_zdb_id, xpatres_subterm_zdb_id,
+               alltermcon_container_zdb_id
+        from expression_result2
+        join all_term_contains on alltermcon_contained_zdb_id = xpatres_subterm_zdb_id
+        join expression_figure_stage on xpatres_efs_id = efs_pk_id
+        join expression_experiment2 on xpatex_zdb_id = efs_xpatex_zdb_id
+        join fish_experiment on genox_zdb_id = xpatex_genox_zdb_id
+        join fish on genox_fish_zdb_id = fish_zdb_id
+        join genotype on fish_genotype_zdb_id = geno_zdb_id
+        where xpatres_expression_found = 't'
+          and xpatex_atb_zdb_id is not null
+          and genox_is_std_or_generic_control = 't'
+          and fish.fish_is_wildtype = 't'
+          and geno_is_wildtype = 't'
+    ) s
+    group by xpatres_pk_id, alltermcon_container_zdb_id;
 
-  begin   
--- set standard set of session params
+    analyze expression_term_fast_search_desired;
+    select count(*) into n_desired from expression_term_fast_search_desired;
 
-    -- drop the table if it already exists
-   drop table if exists xpatfs_temp;
+    delete from expression_term_fast_search live
+    where not exists (
+        select 1 from expression_term_fast_search_desired d
+        where d.etfs_xpatres_pk_id = live.etfs_xpatres_pk_id
+          and d.etfs_term_zdb_id = live.etfs_term_zdb_id);
+    get diagnostics n_deleted = row_count;
 
+    update expression_term_fast_search live
+       set etfs_is_xpatres_term = d.etfs_is_xpatres_term
+      from expression_term_fast_search_desired d
+     where d.etfs_xpatres_pk_id = live.etfs_xpatres_pk_id
+       and d.etfs_term_zdb_id = live.etfs_term_zdb_id
+       and live.etfs_is_xpatres_term is distinct from d.etfs_is_xpatres_term;
+    get diagnostics n_updated = row_count;
 
-  
-   drop table if exists xpatfs_working;
+    insert into expression_term_fast_search (etfs_xpatres_pk_id, etfs_term_zdb_id, etfs_is_xpatres_term)
+    select d.etfs_xpatres_pk_id, d.etfs_term_zdb_id, d.etfs_is_xpatres_term
+      from expression_term_fast_search_desired d
+     where not exists (
+        select 1 from expression_term_fast_search live
+        where live.etfs_xpatres_pk_id = d.etfs_xpatres_pk_id
+          and live.etfs_term_zdb_id = d.etfs_term_zdb_id);
+    get diagnostics n_inserted = row_count;
 
-  drop table if exists xpatfs_old;
+    raise notice 'ZFIN-10368: expression_term_fast_search desired=% deleted=% updated=% inserted=%',
+        n_desired, n_deleted, n_updated, n_inserted;
 
- 
-    create table xpatfs_temp (etfs_pk_id serial8 ,
-    	   	 	      etfs_xpatres_pk_id int8,
-			      etfs_term_zdb_id text ,
-			      etfs_created_date date not null default current_date,
-			      etfs_is_xpatres_term boolean default false  
-	);
-   
-
-            insert into xpatfs_temp (etfs_xpatres_pk_id, etfs_term_zdb_id)
-      	     	 select distinct etfs_xpatres_pk_id, etfs_term_zdb_id
-	     	   from expression_term_fast_search
-      		    ;
-
-	    
-	    drop index if exists etfs_pk_id_index;
-
-  	    drop index if exists expression_term_fast_search_xpatres_id_index;
-           
-  	    
-	    drop index if exists expression_term_fast_search_term_id_index;
-	  
-
-	    drop index if exists etfs_alternate_key_index;
-	    
-
-	   create unique index etfs_pk_id_index
-  	   	  on xpatfs_temp (etfs_pk_id);
-
-           create unique index etfs_alternate_key_index
-  	   	  on xpatfs_temp (etfs_xpatres_pk_id, etfs_term_zdb_id);
-
-           create index expression_term_fast_search_xpatres_id_index 
-	   	  on xpatfs_temp (etfs_xpatres_pk_id);
-
-           create index expression_term_fast_search_term_id_index 
-	   	  on xpatfs_temp (etfs_term_zdb_id);
-
-
-      alter table expression_term_fast_Search rename to xpatfs_working;
-      alter table xpatfs_temp rename to expression_term_fast_search ;
-      delete from xpatfs_working;
-
-      insert into xpatfs_working (etfs_xpatres_pk_id, etfs_term_zdb_id)
-		SELECT xpatres_pk_id,
-					 alltermcon_container_zdb_id
-		FROM   expression_result2,
-					 all_term_contains,
-					 expression_experiment2,
-					 expression_figure_stage,
-					 fish,
-					 fish_experiment,
-					 genotype
-		WHERE  xpatres_expression_found = 't'
-					 AND alltermcon_contained_zdb_id = xpatres_superterm_zdb_id
-					 AND xpatex_zdb_id = efs_xpatex_zdb_id
-					 AND xpatres_efs_id = efs_pk_id
-					 AND xpatex_atb_zdb_id IS NOT NULL
-					 AND genox_zdb_id = xpatex_genox_zdb_id
-					 AND genox_is_std_or_generic_control = 't'
-					 AND genox_fish_zdb_id = fish_zdb_id
-					 AND fish.fish_is_wildtype = 't'
-					 AND fish_genotype_zdb_id = geno_zdb_id
-					 AND geno_is_wildtype = 't';
-
-
-        insert into xpatfs_working (etfs_xpatres_pk_id, etfs_term_zdb_id)
-					SELECT xpatres_pk_id,
-								 alltermcon_container_zdb_id
-					FROM   expression_result2,
-								 all_term_contains,
-								 expression_experiment2,
-                                 expression_figure_Stage,
-								 fish,
-								 fish_experiment,
-								 genotype
-					WHERE  xpatres_expression_found = 't'
-								 AND alltermcon_contained_zdb_id = xpatres_subterm_zdb_id
-                                  AND xpatex_zdb_id = efs_xpatex_zdb_id
-                                  AND xpatres_efs_id = efs_pk_id
-								 AND xpatex_atb_zdb_id IS NOT NULL
-								 AND genox_zdb_id = xpatex_genox_zdb_id
-								 AND genox_is_std_or_generic_control = 't'
-								 AND genox_fish_zdb_id = fish_zdb_id
-								 AND fish.fish_is_wildtype = 't'
-								 AND fish_genotype_zdb_id = geno_zdb_id
-								 AND geno_is_wildtype = 't';
-
-    	  update xpatfs_working
-  	       set etfs_is_xpatres_term = 't'
- 	       where exists (select 'x' from expression_result2 where xpatres_superterm_zdb_id = etfs_term_zdb_id
-	       	     	     and  etfs_xpatres_pk_id =  xpatres_pk_id);
-
-	  update xpatfs_working
-  	       set etfs_is_xpatres_term = 't'
- 	       where exists (select 'x' from expression_result2 where xpatres_subterm_zdb_id = etfs_term_zdb_id
-	       	     	     and  etfs_xpatres_pk_id =  xpatres_pk_id);
-      
-
-	 alter table expression_term_fast_search rename to xpatfs_old;
-  	 alter table xpatfs_working rename to expression_term_fast_search;
-  
-return 0;
-
-end;
-
+    drop table expression_term_fast_search_desired;
+    return 0;
+  end;
 $log$ LANGUAGE plpgsql
-
