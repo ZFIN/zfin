@@ -13,6 +13,13 @@
 -- this job and adds two extra pieces (ENSDARG-fallback Ensembl rows + zmp
 -- track tag for an additional ZMP pub).
 --
+-- ZFIN-10368: this script no longer deletes its slice of the table and re-inserts it (that gave ~485k rows
+-- a new sfclg_pk_id and sfclg_date_created every run). §A builds the rows this script wants in the temp
+-- table tmp_sfclg_desired, §B-§L fill and fix up that table, and §M brings the table in line with it:
+-- slice rows that are not wanted are deleted, wanted rows that are missing are inserted, rows that
+-- match keep their id and date. Rows are matched on every column except id and date, i.e. the
+-- uq_sfclg_unique_location key.
+--
 -- Section markers §A–§L below correspond to the same-named sections in the
 -- warehouse script. Sections marked there as "REDUNDANT — handled by
 -- refresh §X" point back here.
@@ -20,37 +27,16 @@
 
 begin work;
 
--- §A. Bulk DELETE of the five sources this script owns. -----------------------
-delete from sequence_feature_chromosome_location_generated
- where sfclg_location_source = 'ZfinGbrowseStartEndLoader';
-
-delete from sequence_feature_chromosome_location_generated
- where sfclg_location_source = 'ZfinGbrowseZv9StartEndLoader';
-
-delete from sequence_feature_chromosome_location_generated
- where sfclg_location_source = 'DirectSubmission';
-
-delete from sequence_feature_chromosome_location_generated
- where sfclg_location_source = 'EnsemblStartEndLoader';
-
-delete from sequence_feature_chromosome_location_generated
- where sfclg_location_source = 'UCSCStartEndLoader';
-
--- ZFIN-10501. §G now emits 'ZFIN' instead of 'DirectSubmission' for the lifted
--- GRCz11 -> GRCz12tu locations, so those rows need deleting here too or the
--- next run's re-insert collides with uk_sfclg_unique_location, which includes
--- sfclg_location_source.
---
--- Restricted to rows §G owns. 'ZFIN' is also written by the gene-side loaders
--- (22,704 rows, all genes and gene-like records) and this script must not
--- touch those; selecting via sequence_feature_chromosome_location keeps the
--- delete to feature locations, which are ZDB-ALT, NCCR and ENHANCER ids
--- rather than any one prefix.
-delete from sequence_feature_chromosome_location_generated
- where sfclg_location_source = 'ZFIN'
-   and sfclg_data_zdb_id in (select sfcl_feature_zdb_id
-                               from sequence_feature_chromosome_location);
-
+-- §A. The rows this script wants. -------------------------------------------
+-- Same columns as the table's unique key (everything but sfclg_pk_id and sfclg_date_created), with the
+-- table's default for sfclg_assembly, so an insert that leaves the assembly out means the same here.
+create temp table tmp_sfclg_desired as
+select sfclg_chromosome, sfclg_data_zdb_id, sfclg_acc_num, sfclg_start, sfclg_end, sfclg_location_source,
+       sfclg_location_subsource, sfclg_fdb_db_id, sfclg_pub_zdb_id, sfclg_assembly, sfclg_gbrowse_track,
+       sfclg_evidence_code, sfclg_strand
+  from sequence_feature_chromosome_location_generated
+ where false;
+alter table tmp_sfclg_desired alter column sfclg_assembly set default 'GRCz11';
 
 -- §B. Build tmp_gff_start_end / tmp_gene from gff3 + ensdart_name_mapping. ---
 -- Keys off gff_id (= ENSDART transcript ID), then derives transcript spans
@@ -143,7 +129,7 @@ select count(*) as counter, geneId, chrom1, source, source as subsource, dblink_
 group by geneId, chrom1, source, dblink_acc_num;
 
 
-insert into sequence_feature_chromosome_location_generated (sfclg_data_Zdb_id, 
+insert into tmp_sfclg_desired (sfclg_data_Zdb_id, 
        	    			       sfclg_chromosome,
 				       sfclg_acc_num,
 				       sfclg_location_source,
@@ -155,7 +141,7 @@ select distinct geneId, chrom1, dblink_acc_num, source, subsource
 
 
 -- §D. EnsemblStartEndLoader main path: one row per gene/chromosome from §B. --
-INSERT INTO sequence_feature_chromosome_location_generated
+insert into tmp_sfclg_desired
 (sfclg_data_zdb_id,
  sfclg_chromosome,
  sfclg_start,
@@ -185,7 +171,7 @@ INSERT INTO sequence_feature_chromosome_location_generated
 -- ENSDART transcripts). No equivalent here.
 
 -- §F. ZfinGbrowseStartEndLoader from tmp_gene. ------------------------------
-INSERT INTO sequence_feature_chromosome_location_generated
+insert into tmp_sfclg_desired
 (sfclg_data_zdb_id,
  sfclg_chromosome,
  sfclg_start,
@@ -219,7 +205,7 @@ INSERT INTO sequence_feature_chromosome_location_generated
 -- but a hard duplicate-key error once the accession is carried through.) DISTINCT ON
 -- the unique-key columns keeps one row per location, picking the lowest pub id
 -- deterministically; the authoritative attributions still live in record_attribution.
-insert into sequence_feature_chromosome_location_generated (
+insert into tmp_sfclg_desired (
   sfclg_chromosome, sfclg_data_zdb_id, sfclg_start, sfclg_end, sfclg_acc_num, sfclg_location_source, sfclg_location_subsource, sfclg_assembly, sfclg_pub_zdb_id)
 select distinct on (sfcl_feature_zdb_id, sfcl_assembly, sfcl_chromosome_reference_accession_number, sfcl_start_position, sfcl_end_position)
        sfcl_chromosome, sfcl_feature_zdb_id, sfcl_start_position, sfcl_end_position, sfcl_chromosome_reference_accession_number,
@@ -238,15 +224,15 @@ select distinct on (sfcl_feature_zdb_id, sfcl_assembly, sfcl_chromosome_referenc
   left outer join record_attribution on recattrib_data_zdb_id = sfcl_zdb_id
  order by sfcl_feature_zdb_id, sfcl_assembly, sfcl_chromosome_reference_accession_number, sfcl_start_position, sfcl_end_position, recattrib_source_zdb_id;
 
--- §H. zmp gbrowse-track tag for ZDB-PUB-130425-4. The warehouse script's §H
--- re-tags both ZMP pubs (belt-and-suspenders); the additional pub
--- ZDB-PUB-250905-18 is genuinely warehouse-unique work.
-update sequence_feature_chromosome_location_generated
+-- §H. zmp gbrowse-track tag for both ZMP pubs. (ZFIN-10368: the warehouse script's §H also
+-- tags both; it now finds nothing to do. Tagging here means the table is never in a state
+-- where ZDB-PUB-250905-18 rows are untagged between the two jobs.)
+update tmp_sfclg_desired
 set sfclg_gbrowse_track = 'zmp'
-where sfclg_pub_zdb_id = 'ZDB-PUB-130425-4';
+where sfclg_pub_zdb_id in ('ZDB-PUB-130425-4', 'ZDB-PUB-250905-18');
 
 -- §I. BurgessLin Zv9 insertion features. ------------------------------------
-insert into sequence_feature_chromosome_location_generated (sfclg_chromosome, sfclg_data_zdb_id,
+insert into tmp_sfclg_desired (sfclg_chromosome, sfclg_data_zdb_id,
   sfclg_start, sfclg_end, sfclg_location_source, sfclg_location_subsource, sfclg_assembly, sfclg_gbrowse_track)
 select gff3.gff_seqname, feature.feature_zdb_id, gff3.gff_start, gff3.gff_end, 'ZfinGbrowseZv9StartEndLoader', 'BurgessLin', 'Zv9', 'insertion'
 from gff3
@@ -254,7 +240,7 @@ inner join feature on (gff3.gff_id || 'Tg') = feature.feature_abbrev
 where gff3.gff_source = 'BurgessLin';
 
 -- §J. KnockdownReagentLoader (ZFIN_knockdown_reagent + GRCz12tu variant). --
-insert into sequence_feature_chromosome_location_generated (sfclg_chromosome, sfclg_data_zdb_id,
+insert into tmp_sfclg_desired (sfclg_chromosome, sfclg_data_zdb_id,
   sfclg_start, sfclg_end, sfclg_location_source, sfclg_location_subsource)
 select gff_seqname, gff_name, gff_start, gff_end, 'ZfinGbrowseStartEndLoader', 'KnockdownReagentLoader'
 from gff3
@@ -279,7 +265,7 @@ where gff_source = 'ZFIN_knockdown_reagent';
 -- records that no longer exist in any form. Re-mapping the 429 through
 -- zdb_replaced_data would therefore insert a second copy of each, which is why
 -- this filters rather than remaps.
-insert into sequence_feature_chromosome_location_generated (sfclg_chromosome, sfclg_data_zdb_id,
+insert into tmp_sfclg_desired (sfclg_chromosome, sfclg_data_zdb_id,
   sfclg_start, sfclg_end, sfclg_location_source, sfclg_location_subsource, sfclg_assembly)
 select gff_seqname, gff_name, gff_start, gff_end, 'ZfinGbrowseStartEndLoader', 'KnockdownReagentLoader', 'GRCz12tu'
 from gff3
@@ -287,33 +273,100 @@ where gff_source = 'ZFIN_knockdown_reagent_GRCz12tu'
   and exists (select 1 from zdb_active_data where zactvd_zdb_id = gff_name);
 
 
--- §K. AB / U / 0 chromosome cleanup deletes. -------------------------------
-delete from sequence_feature_chromosome_location_generated
+-- §K. AB / U / 0 chromosome cleanup (rows are dropped from the wanted set). -------------------------------
+delete from tmp_sfclg_desired
  where sfclg_chromosome in ('AB','U','0')
  and sfclg_location_source = 'UCSCStartEndLoader';
 
-delete from sequence_feature_chromosome_location_generated
+delete from tmp_sfclg_desired
  where sfclg_chromosome in ('AB','U','0')
  and (
   sfclg_location_source = 'ZfinGbrowseStartEndLoader'
   OR sfclg_location_source = 'ZfinGbrowseZv9StartEndLoader'
 );
 
-delete from sequence_feature_chromosome_location_generated
+delete from tmp_sfclg_desired
  where sfclg_chromosome in ('AB','U','0')
  and sfclg_location_source = 'EnsemblStartEndLoader';
 
 -- §L. GRCv10 → GRCz11 assembly migration update. ---------------------------
-update sequence_feature_chromosome_location_generated
+update tmp_sfclg_desired
   set sfclg_assembly = 'GRCz11'
 where sfclg_assembly = 'GRCv10'
 and sfclg_location_source = 'ZfinGbrowseStartEndLoader';
 
-update sequence_feature_chromosome_location_generated
+update tmp_sfclg_desired
   set sfclg_assembly = 'GRCz11'
 where sfclg_assembly = 'GRCv10'
 and sfclg_location_source = 'EnsemblStartEndLoader';
 
+
+-- §M. Bring the table in line with tmp_sfclg_desired. ------------------------
+-- ZFIN-10368. The slice is what this script owned when it deleted and re-inserted:
+--   * the Gbrowse, Zv9 Gbrowse, DirectSubmission and UCSC sources;
+--   * EnsemblStartEndLoader rows without an evidence code (the ones with one are the ENSDARG fallback the
+--     warehouse script adds and must not be deleted here), plus any Ensembl row on the AB / U / 0 chromosomes;
+--   * the part of 'ZFIN' that §G owns (see the ZFIN-10501 note below).
+-- ZFIN-10501. §G now emits 'ZFIN' instead of 'DirectSubmission' for the lifted
+-- GRCz11 -> GRCz12tu locations, so those rows need deleting here too or the
+-- next run's re-insert collides with uk_sfclg_unique_location, which includes
+-- sfclg_location_source.
+--
+-- Restricted to rows §G owns. 'ZFIN' is also written by the gene-side loaders
+-- (22,704 rows, all genes and gene-like records) and this script must not
+-- touch those; selecting via sequence_feature_chromosome_location keeps the
+-- delete to feature locations, which are ZDB-ALT, NCCR and ENHANCER ids
+-- rather than any one prefix.
+-- A row is "the same" when all 13 non-id, non-date columns are equal, NULL equal to NULL, which is
+-- how uq_sfclg_unique_location (NULLS NOT DISTINCT) sees it. md5 of the row text makes that a hash join;
+-- the row text tells NULL and '' apart (§G writes '' as the subsource).
+alter table tmp_sfclg_desired add column k text;
+update tmp_sfclg_desired
+   set k = md5(row(sfclg_chromosome, sfclg_data_zdb_id, sfclg_acc_num, sfclg_start, sfclg_end, sfclg_location_source,
+                   sfclg_location_subsource, sfclg_fdb_db_id, sfclg_pub_zdb_id, sfclg_assembly, sfclg_gbrowse_track,
+                   sfclg_evidence_code, sfclg_strand)::text);
+create index tmp_sfclg_desired_k on tmp_sfclg_desired (k);
+
+do $$
+declare
+  n_desired bigint;
+  n_deleted bigint;
+  n_inserted bigint;
+begin
+  select count(distinct k) into n_desired from tmp_sfclg_desired;
+
+  delete from sequence_feature_chromosome_location_generated s
+   where (   s.sfclg_location_source in ('ZfinGbrowseStartEndLoader', 'ZfinGbrowseZv9StartEndLoader',
+                                         'DirectSubmission', 'UCSCStartEndLoader')
+          or (s.sfclg_location_source = 'EnsemblStartEndLoader'
+              and (s.sfclg_evidence_code is null or s.sfclg_chromosome in ('AB', 'U', '0')))
+          or (s.sfclg_location_source = 'ZFIN'
+              and s.sfclg_data_zdb_id in (select sfcl_feature_zdb_id from sequence_feature_chromosome_location)))
+     and md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start, s.sfclg_end,
+                 s.sfclg_location_source, s.sfclg_location_subsource, s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id,
+                 s.sfclg_assembly, s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text)
+         not in (select k from tmp_sfclg_desired);
+  get diagnostics n_deleted = row_count;
+
+  insert into sequence_feature_chromosome_location_generated
+         (sfclg_chromosome, sfclg_data_zdb_id, sfclg_acc_num, sfclg_start, sfclg_end, sfclg_location_source,
+          sfclg_location_subsource, sfclg_fdb_db_id, sfclg_pub_zdb_id, sfclg_assembly, sfclg_gbrowse_track,
+          sfclg_evidence_code, sfclg_strand)
+  select distinct on (d.k)
+         d.sfclg_chromosome, d.sfclg_data_zdb_id, d.sfclg_acc_num, d.sfclg_start, d.sfclg_end, d.sfclg_location_source,
+         d.sfclg_location_subsource, d.sfclg_fdb_db_id, d.sfclg_pub_zdb_id, d.sfclg_assembly, d.sfclg_gbrowse_track,
+         d.sfclg_evidence_code, d.sfclg_strand
+    from tmp_sfclg_desired d
+   where d.k not in (select md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start,
+                                     s.sfclg_end, s.sfclg_location_source, s.sfclg_location_subsource,
+                                     s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id, s.sfclg_assembly,
+                                     s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text)
+                       from sequence_feature_chromosome_location_generated s);
+  get diagnostics n_inserted = row_count;
+
+  raise notice 'ZFIN-10368: sfclg refresh-gbrowse-tracks desired=% deleted=% inserted=%', n_desired, n_deleted, n_inserted;
+end
+$$;
 
 commit work;
 -- commit or rollback is appended externally
