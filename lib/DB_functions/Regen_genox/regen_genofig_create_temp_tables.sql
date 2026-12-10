@@ -12,20 +12,20 @@ returns text as $regen_genofig_create_temp_tables$
   -- ---------------------------------------------------------------------
   begin
 
+   -- ZFIN-10368: the rows genotype_figure_fast_search should hold after a full regen.
+   -- regen_genofig_finish('f', ...) applies them to the live table in place
+   -- (it no longer builds a _new copy and swaps it in).
    drop table if exists genotype_figure_fast_search_new;
+   drop table if exists genotype_figure_fast_search_desired;
 
-   create table if not exists genotype_figure_fast_search_new 
-      (gffs_serial_id serial8 not null,
-        gffs_geno_zdb_id  text not null,
+   create table genotype_figure_fast_search_desired 
+      (gffs_geno_zdb_id  text not null,
         gffs_fig_zdb_id text not null,
         gffs_morph_zdb_id text,
         gffs_pg_id int8 not null,
-	gffs_date_created timestamp 
-			  DEFAULT now() NOT NULL,         
         gffs_psg_id int8,
 	gffs_fish_zdb_id text not null,
-	gffs_genox_zdb_id text,
-        primary key (gffs_serial_id)	
+	gffs_genox_zdb_id text
       );
     
    drop table if exists regen_genofig_input_zdb_id_temp;
