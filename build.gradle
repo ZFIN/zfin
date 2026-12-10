@@ -20,8 +20,23 @@ apply plugin: 'groovy'
 apply from: 'agr.gradle'
 apply from: 'console.gradle'
 
+// ZFIN-10361 phase 1: build and run on JDK 25, but keep emitting Java 21 bytecode
+// so libraries that read our classes (Spring scanning, ByteBuddy, ASM) keep working.
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
 sourceCompatibility = 21
 targetCompatibility = 21
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+}
+// Every java process the build starts (loads, GWT, the agr exports) runs on the toolchain JDK.
+// Without this, JavaExec tasks declared with `task x(type: JavaExec)` ran on Gradle's own JVM.
+tasks.withType(JavaExec).configureEach {
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
 
 // Application plugin configuration for command-line utilities
 application {
@@ -1928,6 +1943,8 @@ task gwtCompile {
             println "Compiling GWT module ${module} to ${gwtTarget}"
             javaexec {
                 mainClass = 'com.google.gwt.dev.Compiler'
+                // project.javaexec does not pick up the toolchain on its own; it would use Gradle's JVM
+                executable = javaToolchains.launcherFor(java.toolchain).get().executablePath.asFile.absolutePath
 
                 // Filter out jackson-annotations-*-sources.jar from Maven (2.15.2 uses
                 // String.format which GWT can't compile); use gwtSources config instead.
