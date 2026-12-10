@@ -2,14 +2,8 @@ import * as React from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../queryClient';
 import { useLineSubmission } from '../api/queries';
-import { SchemaForm } from '../schemaForm/SchemaForm';
-import { StatusOverviewBar } from '../components/StatusOverviewBar';
-import { LineSubmissionHeader } from '../components/LineSubmissionHeader';
-import { ChangeHistoryPanel } from '../components/ChangeHistoryPanel';
-import { StatusRefetchContext } from '../statusRefetchContext';
-import { fetchStatusPayload, type StatusPayload } from '../statusPayload';
-import { HistoryFocusContext, type HistoryFocus } from '../historyFocusContext';
-import { StatusPayloadContext } from '../statusPayloadContext';
+import { emptyStatusPayload, fetchStatusPayload, type StatusPayload } from '../statusPayload';
+import { SubmissionWorkspace } from './SubmissionWorkspace';
 
 /**
  * The line submission page (ZFIN-10543): the former read-only detail page and
@@ -42,22 +36,7 @@ function LineSubmissionDetailInner({
 }: LineSubmissionDetailProps) {
     const initialPayload = React.useMemo<StatusPayload>(() => {
         const el = document.getElementById(statusPayloadElementId);
-        const empty: StatusPayload = {
-            fieldStatus: {},
-            sectionStatus: {},
-            fieldSectionMap: {},
-            mutationFieldStatus: {},
-            mutationSectionStatus: {},
-            mutationOverallStatus: {},
-            geneFieldStatus: {},
-            geneSectionStatus: {},
-            lesionFieldStatus: {},
-            lesionSectionStatus: {},
-            assayFieldStatus: {},
-            assaySectionStatus: {},
-            phenotypeFieldStatus: {},
-            phenotypeSectionStatus: {},
-        };
+        const empty = emptyStatusPayload();
         if (!el || !el.textContent) {return empty;}
         try {
             return JSON.parse(el.textContent) as StatusPayload;
@@ -70,14 +49,6 @@ function LineSubmissionDetailInner({
     // Reactive copy so a save or a comment change can refresh the badges in
     // place.
     const [payload, setPayload] = React.useState<StatusPayload>(initialPayload);
-
-    // Right-panel focus dispatched by FieldHistory icon clicks. Until the
-    // user clicks one, the panel stays empty.
-    const [historyFocus, setHistoryFocus] = React.useState<HistoryFocus>(null);
-    const historyCtx = React.useMemo(
-        () => ({ focus: historyFocus, setFocus: setHistoryFocus }),
-        [historyFocus],
-    );
 
     // Re-pull the server-computed status (incl. the open-comment IN_PROGRESS
     // overlay + section/overall rollups) without a full page reload. Called
@@ -100,53 +71,11 @@ function LineSubmissionDetailInner({
             </div>
         );
     }
-    const submission = query.data ?? null;
     return (
-        <StatusRefetchContext.Provider value={refetchStatus}>
-            <StatusPayloadContext.Provider value={payload}>
-                <HistoryFocusContext.Provider value={historyCtx}>
-                    {submission && (
-                        <>
-                            <LineSubmissionHeader submission={submission}/>
-                            <StatusOverviewBar
-                                submission={submission}
-                                sectionStatus={payload.sectionStatus}
-                            />
-                        </>
-                    )}
-                    {/* Two-column layout: the editable form on the left/center,
-                    Change History panel pinned to the right. The right column
-                    is fixed-width; the left column flexes to fill the rest so
-                    the existing renderers don't reflow. */}
-                    <div className='d-flex' style={{ gap: '1rem', alignItems: 'flex-start' }}>
-                        <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-                            <SchemaForm
-                                submission={submission}
-                                mode='edit'
-                                fieldStatus={payload.fieldStatus}
-                                sectionStatus={payload.sectionStatus}
-                                mutationFieldStatus={payload.mutationFieldStatus}
-                                mutationSectionStatus={payload.mutationSectionStatus}
-                                mutationOverallStatus={payload.mutationOverallStatus}
-                                geneFieldStatus={payload.geneFieldStatus}
-                                geneSectionStatus={payload.geneSectionStatus}
-                                lesionFieldStatus={payload.lesionFieldStatus}
-                                lesionSectionStatus={payload.lesionSectionStatus}
-                                assayFieldStatus={payload.assayFieldStatus}
-                                assaySectionStatus={payload.assaySectionStatus}
-                                phenotypeFieldStatus={payload.phenotypeFieldStatus}
-                                phenotypeSectionStatus={payload.phenotypeSectionStatus}
-                            />
-                        </div>
-                        <div style={{ flex: '0 0 22rem' }}>
-                            <ChangeHistoryPanel
-                                submissionId={submissionId}
-                                fieldSectionMap={payload.fieldSectionMap ?? {}}
-                            />
-                        </div>
-                    </div>
-                </HistoryFocusContext.Provider>
-            </StatusPayloadContext.Provider>
-        </StatusRefetchContext.Provider>
+        <SubmissionWorkspace
+            submission={query.data ?? null}
+            payload={payload}
+            refetchStatus={refetchStatus}
+        />
     );
 }

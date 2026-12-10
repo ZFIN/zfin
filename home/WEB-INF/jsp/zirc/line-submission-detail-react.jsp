@@ -12,7 +12,7 @@
 
 <z:dataPage sections="${sections}" subSections="${subSections}" subSectionStatus="${subSectionStatus}" subSubSections="${subSubSections}" subSubSectionStatus="${subSubSectionStatus}" title="Line Submission: ${entityLabel}">
 
-    <jsp:attribute name="entityName">${entityLabel}</jsp:attribute>
+    <jsp:attribute name="entityName"><span data-ls-title><c:out value="${entityLabel}"/></span></jsp:attribute>
 
     <jsp:attribute name="pageBar">
         <nav class="navbar navbar-light admin text-center border-bottom">
@@ -24,7 +24,8 @@
     <jsp:body>
 
         <div class="small text-uppercase text-muted">ZIRC Line Submission</div>
-        <h1><c:out value="${entityLabel}"/></h1>
+        <%-- data-ls-title: kept current by the page when the line name is edited. --%>
+        <h1 data-ls-title><c:out value="${entityLabel}"/></h1>
 
         <%-- The submission page: detail and edit merged (ZFIN-10543), edited in
              place with autosave. The React component reads the status / audit
