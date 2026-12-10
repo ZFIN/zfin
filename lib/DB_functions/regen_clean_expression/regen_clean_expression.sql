@@ -1,6 +1,16 @@
+-- Regenerate clean_expression_fast_search incrementally (ZFIN-10368): build the rows
+-- the table should hold in clean_expression_fast_search_desired, then delete the live
+-- rows that are gone and insert the new ones, in this one function call (one
+-- transaction). The live table is never renamed or recreated, so readers are not
+-- blocked and its primary key, indexes and foreign keys persist.
+-- Natural key (already the primary key): (cefs_mrkr_zdb_id, cefs_genox_zdb_id). Both
+-- columns are the key, so there is nothing to UPDATE; cefs_pk_id is assigned on insert.
 create or replace function regen_clean_expression()
 returns int as $log$
-DECLARE clean_expression_fast_search_rename_to text;
+DECLARE
+    n_desired bigint;
+    n_deleted bigint;
+    n_inserted bigint;
   begin 
 
 
@@ -15,11 +25,10 @@ DECLARE clean_expression_fast_search_rename_to text;
 
  
 
-    drop table if exists clean_expression_fast_search_new;
+    drop table if exists clean_expression_fast_search_desired;
 
-    create table clean_expression_fast_search_new 
-      ( cefs_pk_id serial8 not null,
-        cefs_mrkr_zdb_id text not null,
+    create table clean_expression_fast_search_desired 
+      ( cefs_mrkr_zdb_id text not null,
         cefs_genox_zdb_id text not null
       );
     
@@ -37,7 +46,7 @@ DECLARE clean_expression_fast_search_rename_to text;
 
     -- -------------------------------------------------------------------
     -- -------------------------------------------------------------------
-    --   Get new records into clean_expression_fast_search_new
+    --   Get the desired records into clean_expression_fast_search_desired
     -- -------------------------------------------------------------------
     -- -------------------------------------------------------------------
 
@@ -75,7 +84,7 @@ DECLARE clean_expression_fast_search_rename_to text;
     -- -------------------------------------------------------------------
     -- -------------------------------------------------------------------
 
-    insert into clean_expression_fast_search_new 
+    insert into clean_expression_fast_search_desired 
         ( cefs_mrkr_zdb_id, cefs_genox_zdb_id )
       select distinct rggt_mrkr_zdb_id, rggt_genox_zdb_id
         from regen_ce_temp;
@@ -88,64 +97,30 @@ DECLARE clean_expression_fast_search_rename_to text;
 
 
     -- -------------------------------------------------------------------
-    --   create indexes; constraints that use them are added at the end.
+    --   apply the desired state to the live table
     -- -------------------------------------------------------------------
 
+    analyze clean_expression_fast_search_desired;
+    select count(*) into n_desired from clean_expression_fast_search_desired;
 
-    create unique index clean_expression_fast_search_pk_index_transient
-      on clean_expression_fast_search_new (cefs_mrkr_zdb_id, cefs_genox_zdb_id);
+    delete from clean_expression_fast_search live
+     where not exists (select 1 from clean_expression_fast_search_desired d
+                        where d.cefs_mrkr_zdb_id = live.cefs_mrkr_zdb_id
+                          and d.cefs_genox_zdb_id = live.cefs_genox_zdb_id);
+    get diagnostics n_deleted = row_count;
 
-  
-    create index clean_expression_fast_search_mrkr_zdb_id_fk_index_transient
-      on clean_expression_fast_search_new (cefs_mrkr_zdb_id);
+    insert into clean_expression_fast_search (cefs_mrkr_zdb_id, cefs_genox_zdb_id)
+    select d.cefs_mrkr_zdb_id, d.cefs_genox_zdb_id
+      from clean_expression_fast_search_desired d
+     where not exists (select 1 from clean_expression_fast_search live
+                        where live.cefs_mrkr_zdb_id = d.cefs_mrkr_zdb_id
+                          and live.cefs_genox_zdb_id = d.cefs_genox_zdb_id);
+    get diagnostics n_inserted = row_count;
 
-    create index clean_expression_fast_search_genox_zdb_id_fk_index_transient
-      on clean_expression_fast_search_new (cefs_genox_zdb_id);
+    raise notice 'ZFIN-10368: clean_expression_fast_search desired=% deleted=% inserted=%',
+        n_desired, n_deleted, n_inserted;
 
- 
-    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'clean_expression_fast_search' AND table_schema = 'public') THEN
-        -- Set the new table name with the current timestamp
-        clean_expression_fast_search_rename_to := 'clean_expression_fast_search_old_' || to_char(now(), 'YYMMDDHH24MI');
-
-        -- append 4 random characters
-        clean_expression_fast_search_rename_to := clean_expression_fast_search_rename_to || '_' || substring(md5(random()::text), 1, 4);
-
-
-        -- Use EXECUTE to run dynamic SQL
-        EXECUTE 'ALTER TABLE clean_expression_fast_search RENAME TO ' || clean_expression_fast_search_rename_to;
-        EXECUTE 'TRUNCATE ' || clean_expression_fast_search_rename_to;
---         EXECUTE 'DROP TABLE ' || clean_expression_fast_search_rename_to;
-
-        execute 'alter index clean_expression_fast_search' || '_primary_key rename to ' || clean_expression_fast_search_rename_to || '_primary_key';
-        execute 'alter index clean_expression_fast_search' || '_pk_index rename to ' || clean_expression_fast_search_rename_to || '_pk_index';
-        execute 'alter index clean_expression_fast_search' || '_mrkr_zdb_id_fk_index rename to ' || clean_expression_fast_search_rename_to || '_mrkr_zdb_id_fk_index';
-        execute 'alter index clean_expression_fast_search' || '_genox_zdb_id_fk_index rename to ' || clean_expression_fast_search_rename_to || '_genox_zdb_id_fk_index';
-    END IF;
-
-      
-      alter table clean_expression_fast_search_new rename to clean_expression_fast_search;
-
-      alter index clean_expression_fast_search_pk_index_transient
-        rename to clean_expression_fast_search_pk_index;
-      alter index clean_expression_fast_search_mrkr_zdb_id_fk_index_transient
-        rename to clean_expression_fast_search_mrkr_zdb_id_fk_index;
-      alter index clean_expression_fast_search_genox_zdb_id_fk_index_transient 
-      	rename to clean_expression_fast_search_genox_zdb_id_fk_index;
-
-      -- define constraints, indexes are defined earlier.
-
- 
-      alter table clean_expression_fast_search add constraint clean_expression_fast_search_primary_key
-	primary key (cefs_mrkr_zdb_id, cefs_genox_zdb_id);
-
-      alter table clean_expression_fast_search add constraint clean_expression_fast_search_mrkr_Zdb_id_foreign_key_odc
-        foreign key (cefs_mrkr_zdb_id)
-        references marker 
-        on delete cascade ;
-   
-      alter table clean_expression_fast_search add constraint clean_expression_fast_search_genox_Zdb_id_foreign_key_odc
-        foreign key (cefs_genox_zdb_id)
-        references fish_experiment on delete cascade ;
+    drop table clean_expression_fast_search_desired;
 
   return 0;
 
