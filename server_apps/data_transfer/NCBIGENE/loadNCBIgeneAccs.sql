@@ -185,9 +185,11 @@ DELETE FROM ncbi_gene_delete
     FROM ncbi_gene_delete_to_preserve
 );
 
--- ZFIN-10368: the conflict resolution now runs before the deletes. It only looks at links attributed to a
--- curator publication, which are never in the delete list, so the order does not change what it finds; but it has
--- to finish before we decide which existing links the load list still contains.
+-- ZFIN-10368: the conflict resolution now runs before the deletes: it has to finish before we decide which existing
+-- links the load list still contains. It looks at links attributed to a publication that is not load-managed, which
+-- includes the legacy Vega links. Those are on the delete list (the Java adds them) and used to be deleted before this
+-- script ran, so they must not count as existing links here: a Vega link this run contradicts would otherwise make
+-- the gene's own NCBI Gene ID look like a conflict, and both would be dropped. Links on the delete list are skipped.
 --
 -- ▄▖▄▖▖ ▖▄▖▖ ▄▖▄▖▄▖▄▖
 -- ▌ ▌▌▛▖▌▙▖▌ ▐ ▌ ▐ ▚
@@ -224,7 +226,8 @@ FROM
         AND fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
         AND dblink_fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
 WHERE
-    EXISTS (
+    dblink_zdb_id NOT IN (SELECT delete_dblink_zdb_id FROM ncbi_gene_delete)
+    AND EXISTS (
         SELECT 'x' FROM record_attribution
         WHERE recattrib_data_zdb_id = dblink_zdb_id
             AND recattrib_source_zdb_id NOT IN (SELECT pub_zdb_id FROM ncbi_load_pub WHERE load_managed));
@@ -334,13 +337,16 @@ with up as (
   returning 1)
 update ncbi_gene_counts set length_updated = (select count(*) from up);
 
--- the load publication that found a kept link may have changed (precedence): keep exactly the current one
+-- the load publication that found a kept link may have changed (precedence): keep exactly the current one.
+-- Every publication of the NCBI Gene load counts here, not only the load-managed ones: a legacy Vega link that a
+-- stronger strategy also found keeps its id but must lose its Vega attribution, as delete-and-recreate did.
+-- Curator publications are not in ncbi_load_pub and stay.
 with del as (
   delete from record_attribution ra
    using ncbi_gene_matched m
    where ra.recattrib_data_zdb_id = m.dblink_zdb_id
      and ra.recattrib_source_zdb_id <> m.load_pub_zdb_id
-     and ra.recattrib_source_zdb_id in (select pub_zdb_id from ncbi_load_pub where load_managed)
+     and ra.recattrib_source_zdb_id in (select pub_zdb_id from ncbi_load_pub)
   returning 1)
 update ncbi_gene_counts set attrib_removed = (select count(*) from del);
 
