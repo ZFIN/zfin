@@ -136,7 +136,12 @@ insert into tmp_sfclg_desired (sfclg_data_Zdb_id,
 				       sfclg_location_Subsource
 				   )
 select distinct geneId, chrom1, dblink_acc_num, source, subsource
-  from tmp_ucsc_all;
+  from tmp_ucsc_all
+ -- ZFIN-10368: only accessions UCSC carries in its danRer11 refGene track. pruneUcscLinks.sh
+ -- (Regenerate-Chromosome-Mart_d) keeps ucsc_refgene_accession current and used to delete the other rows
+ -- after this script had re-added them every day. While the table is empty (before the first fetch) this
+ -- script wants no UCSC rows and §M leaves the UCSC rows that are there alone.
+ where dblink_acc_num in (select ura_accession from ucsc_refgene_accession);
 
 
 
@@ -303,7 +308,7 @@ and sfclg_location_source = 'EnsemblStartEndLoader';
 
 -- §M. Bring the table in line with tmp_sfclg_desired. ------------------------
 -- ZFIN-10368. The slice is what this script owned when it deleted and re-inserted:
---   * the Gbrowse, Zv9 Gbrowse, DirectSubmission and UCSC sources;
+--   * the Gbrowse, Zv9 Gbrowse and DirectSubmission sources, and UCSC once ucsc_refgene_accession has rows;
 --   * EnsemblStartEndLoader rows without an evidence code (the ones with one are the ENSDARG fallback the
 --     warehouse script adds and must not be deleted here), plus any Ensembl row on the AB / U / 0 chromosomes;
 --   * the part of 'ZFIN' that §G owns (see the ZFIN-10501 note below).
@@ -337,7 +342,9 @@ begin
 
   delete from sequence_feature_chromosome_location_generated s
    where (   s.sfclg_location_source in ('ZfinGbrowseStartEndLoader', 'ZfinGbrowseZv9StartEndLoader',
-                                         'DirectSubmission', 'UCSCStartEndLoader')
+                                         'DirectSubmission')
+          or (s.sfclg_location_source = 'UCSCStartEndLoader'
+              and exists (select 1 from ucsc_refgene_accession))
           or (s.sfclg_location_source = 'EnsemblStartEndLoader'
               and (s.sfclg_evidence_code is null or s.sfclg_chromosome in ('AB', 'U', '0')))
           or (s.sfclg_location_source = 'ZFIN'
