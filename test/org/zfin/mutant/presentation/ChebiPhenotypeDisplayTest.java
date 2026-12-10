@@ -3,9 +3,12 @@ package org.zfin.mutant.presentation;
 import org.junit.Test;
 import org.zfin.mutant.PhenotypeStatementWarehouse;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
@@ -49,5 +52,52 @@ public class ChebiPhenotypeDisplayTest {
         assertEquals(Boolean.TRUE, copy.getHasChebiInPhenotype());
         assertEquals("a|b", copy.getPhenotypeStatementSearch());
         assertEquals("condition", copy.getConditionSearch());
+    }
+
+    /**
+     * copyForDisplay copies field by field. A field added to the entity later would silently come out null/zero on
+     * the page, so fill every non-static field with a non-default value by reflection and check that each one is
+     * carried over (only the statement list is replaced on purpose).
+     */
+    @Test
+    public void copyForDisplayCopiesEveryField() throws Exception {
+        ChebiPhenotypeDisplay original = new ChebiPhenotypeDisplay();
+        int n = 1;
+        for (Field field : ChebiPhenotypeDisplay.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                continue;
+            }
+            field.setAccessible(true);
+            field.set(original, sampleValue(field.getType(), n++));
+        }
+
+        List<PhenotypeStatementWarehouse> displayed = new ArrayList<>();
+        ChebiPhenotypeDisplay copy = original.copyForDisplay(displayed);
+
+        for (Field field : ChebiPhenotypeDisplay.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                continue;
+            }
+            field.setAccessible(true);
+            Object expected = field.getName().equals("phenotypeStatements") ? displayed : field.get(original);
+            Object actual = field.get(copy);
+            if (expected instanceof Object[]) {
+                assertArrayEquals("field " + field.getName() + " was not copied", (Object[]) expected, (Object[]) actual);
+            } else {
+                assertEquals("field " + field.getName() + " was not copied", expected, actual);
+            }
+        }
+    }
+
+    private static Object sampleValue(Class<?> type, int n) throws Exception {
+        if (type == long.class) return 1000L + n;
+        if (type == int.class) return 100 + n;
+        if (type == boolean.class) return true;
+        if (type == Boolean.class) return Boolean.TRUE;
+        if (type == String.class) return "value" + n;
+        if (type == String[].class) return new String[]{"a" + n, "b" + n};
+        if (type == List.class) return new ArrayList<>(List.of(new PhenotypeStatementWarehouse()));
+        // entities (Fish, Figure, Publication, Experiment, GenericTerm ...; some are abstract): a mock will do, compared by identity
+        return org.mockito.Mockito.mock(type);
     }
 }
