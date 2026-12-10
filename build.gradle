@@ -34,7 +34,12 @@ tasks.withType(JavaCompile).configureEach {
 }
 // Every java process the build starts (loads, GWT, the agr exports) runs on the toolchain JDK.
 // Without this, JavaExec tasks declared with `task x(type: JavaExec)` ran on Gradle's own JVM.
-tasks.withType(JavaExec).configureEach {
+//
+// Except the Liquibase plugin's tasks (update, liquibasePostBuild, ...): the plugin copies all of
+// Gradle's own system properties into the process it starts, java.home included, so on another
+// JDK that JVM looks for its runtime files in Gradle's JDK and fails ("ICUBinary ... is null").
+// They keep running on Gradle's JVM, as before.
+tasks.withType(JavaExec).matching { !it.class.name.startsWith('org.liquibase.gradle.') }.configureEach {
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 

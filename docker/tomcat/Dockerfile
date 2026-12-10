@@ -1,4 +1,5 @@
-FROM tomcat:10-jdk21
+# Noble, like the base and compile images: the plain tomcat:10-jdk25 tag is on a newer Ubuntu.
+FROM tomcat:10.1-jdk25-temurin-noble
 
 # ImageMagick is no longer needed: thumbnail/medium image generation is now done
 # in pure Java by org.zfin.figure.service.ImageService (no `convert` binary).
@@ -25,7 +26,10 @@ RUN usermod  -aG zfishweb zfishweb
 RUN groupadd -g 1477 zfloadup
 RUN usermod  -aG zfloadup zfishweb
 
+# --enable-native-access: tomcat-jni loads its native library with System::load, which
+# JDK 25 warns about and a future JDK will block unless native access is granted.
 RUN echo 'CATALINA_OPTS="${CATALINA_OPTS} \
+--enable-native-access=ALL-UNNAMED \
 -Duser.timezone=${TZ:-America/Los_Angeles} \
 -Dcom.sun.management.jmxremote \
 -Dcom.sun.management.jmxremote.local.only=false \
@@ -40,19 +44,22 @@ RUN echo 'CATALINA_OPTS="${CATALINA_OPTS} \
 # update together. When bumping PG_JDBC_VERSION, match it in the solr Dockerfile
 # and the build.gradle file (for the web app) as well, and update the checksum.
 #
-# Fetched via `curl + sha256sum` because BuildKit is currently disabled, and run
-# as root (before USER zfishweb) because /usr/local/tomcat/lib is root-owned.
-# To re-enable BuildKit, this RUN can be replaced by the one-liner below (which
-# may live after USER zfishweb, since ADD writes the file privileged):
+# Fetched with a plain ADD and checked with sha256sum in the next step: the
+# tomcat:*-jdk25 images ship without curl, and ADD --checksum needs BuildKit,
+# which is currently disabled. ADD gives a remote file mode 600, so it is made
+# readable for zfishweb here (run as root, before USER zfishweb, because
+# /usr/local/tomcat/lib is root-owned). With BuildKit back on, both steps can
+# become:
 #   ADD --checksum=sha256:${PG_JDBC_SHA256} \
 #       https://jdbc.postgresql.org/download/postgresql-${PG_JDBC_VERSION}.jar \
 #       /usr/local/tomcat/lib/postgresql-${PG_JDBC_VERSION}.jar
 ARG PG_JDBC_VERSION=42.7.8
 ARG PG_JDBC_SHA256=2a32a9dcbc42d67a50ad3a0de5efd102c8d2be46720045f2cbd6689f160ab7c7
-RUN curl -fsSL "https://jdbc.postgresql.org/download/postgresql-${PG_JDBC_VERSION}.jar" \
-        -o "/usr/local/tomcat/lib/postgresql-${PG_JDBC_VERSION}.jar" \
-    && echo "${PG_JDBC_SHA256}  /usr/local/tomcat/lib/postgresql-${PG_JDBC_VERSION}.jar" \
-        | sha256sum -c -
+ADD https://jdbc.postgresql.org/download/postgresql-${PG_JDBC_VERSION}.jar \
+    /usr/local/tomcat/lib/postgresql-${PG_JDBC_VERSION}.jar
+RUN echo "${PG_JDBC_SHA256}  /usr/local/tomcat/lib/postgresql-${PG_JDBC_VERSION}.jar" \
+        | sha256sum -c - \
+    && chmod 644 /usr/local/tomcat/lib/postgresql-${PG_JDBC_VERSION}.jar
 
 #eMudhra CA certificate compromise fix
 RUN sed -i \
