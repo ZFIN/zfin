@@ -141,7 +141,7 @@
       },
       "mutationType" : {
         "maxLength" : 255,
-        "title" : "Mutation Type",
+        "title" : "Allele Type",
         "type" : [ "string", "null" ]
       },
       "phenotypes" : {
