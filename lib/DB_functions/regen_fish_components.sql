@@ -1,7 +1,17 @@
+-- Regenerate fish_components incrementally (ZFIN-10368): the rows the table should hold
+-- are built in tmp_fish_components_distinct; the live table then gets the missing rows
+-- inserted, the vanished ones deleted and renamed fish updated, instead of being
+-- emptied and refilled. Natural key (unique, migration 1189/0050), NULLs equal:
+--   (fc_fish_zdb_id, fc_genotype_zdb_id, fc_affector_zdb_id, fc_gene_zdb_id, fc_construct_zdb_id)
+-- fc_fish_name is the one non-key column and is updated in place. fc_pk_id is assigned
+-- only on insert.
 create or replace function regen_fish_components()
  returns void as $$
-
-
+  declare
+    n_desired bigint;
+    n_deleted bigint;
+    n_updated bigint;
+    n_inserted bigint;
   begin
 	create temporary table tmp_fish_components (fish_id text,
 	       	    	  		       affector_id text, 
@@ -50,13 +60,50 @@ create or replace function regen_fish_components()
              from tmp_fish_components;
 
 
-    delete from fish_Components;
+    -- the build above can repeat a key with two different fish names only if a fish
+    -- has two names; keep one deterministically so the key stays unique
+    create temporary table tmp_fish_components_desired as
+      select distinct on (fish_id, genotype_id, affector_id, gene_id, construct_id)
+             fish_id, genotype_id, affector_id, gene_id, construct_id, fish_name
+        from tmp_fish_components_distinct
+       order by fish_id, genotype_id, affector_id, gene_id, construct_id, fish_name;
+    analyze tmp_fish_components_desired;
+    select count(*) into n_desired from tmp_fish_components_desired;
 
-    insert into fish_components (fc_fish_zdb_id, fc_affector_Zdb_id, fc_gene_zdb_id, fc_construct_zdb_id, fc_fish_name, fc_genotype_zdb_id)
-       select fish_id, affector_id, gene_id, construct_id, fish_name, genotype_id
-         from tmp_fish_components_distinct; 
+    delete from fish_components live
+     where not exists (select 1 from tmp_fish_components_desired d
+                        where d.fish_id = live.fc_fish_zdb_id
+                          and d.genotype_id = live.fc_genotype_zdb_id
+                          and d.affector_id = live.fc_affector_zdb_id
+                          and d.gene_id is not distinct from live.fc_gene_zdb_id
+                          and d.construct_id is not distinct from live.fc_construct_zdb_id);
+    get diagnostics n_deleted = row_count;
 
+    update fish_components live
+       set fc_fish_name = d.fish_name
+      from tmp_fish_components_desired d
+     where d.fish_id = live.fc_fish_zdb_id
+       and d.genotype_id = live.fc_genotype_zdb_id
+       and d.affector_id = live.fc_affector_zdb_id
+       and d.gene_id is not distinct from live.fc_gene_zdb_id
+       and d.construct_id is not distinct from live.fc_construct_zdb_id
+       and live.fc_fish_name is distinct from d.fish_name;
+    get diagnostics n_updated = row_count;
 
+    insert into fish_components (fc_fish_zdb_id, fc_affector_zdb_id, fc_gene_zdb_id, fc_construct_zdb_id, fc_fish_name, fc_genotype_zdb_id)
+       select d.fish_id, d.affector_id, d.gene_id, d.construct_id, d.fish_name, d.genotype_id
+         from tmp_fish_components_desired d
+        where not exists (select 1 from fish_components live
+                           where d.fish_id = live.fc_fish_zdb_id
+                             and d.genotype_id = live.fc_genotype_zdb_id
+                             and d.affector_id = live.fc_affector_zdb_id
+                             and d.gene_id is not distinct from live.fc_gene_zdb_id
+                             and d.construct_id is not distinct from live.fc_construct_zdb_id);
+    get diagnostics n_inserted = row_count;
 
+    raise notice 'ZFIN-10368: fish_components desired=% deleted=% updated=% inserted=%',
+        n_desired, n_deleted, n_updated, n_inserted;
+
+    drop table tmp_fish_components_desired;
 end;
 $$ LANGUAGE plpgsql;
