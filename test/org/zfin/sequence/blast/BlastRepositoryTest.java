@@ -216,14 +216,12 @@ public class BlastRepositoryTest extends AbstractDatabaseTest {
         for (DBLink dbLink : dbLinkList) {
             if (dbLink.getReferenceDatabase().getForeignDB().getDbName().equals(ForeignDB.AvailableName.UNIPROTKB)) {
                 List<Database> blastDatabases = dbLink.getBlastableDatabases();
-                assertEquals(3, blastDatabases.size());
+                assertEquals(2, blastDatabases.size());
                 for (Database database : blastDatabases) {
                     assertTrue(
                             database.getAbbrev() == Database.AvailableAbbrev.SPTR_ZF
                                     ||
                                     database.getAbbrev() == Database.AvailableAbbrev.PBLAST
-                                    ||
-                                    database.getAbbrev() == Database.AvailableAbbrev.ENSEMBL_P
                     );
                 }
 
