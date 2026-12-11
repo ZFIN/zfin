@@ -1062,13 +1062,17 @@ task tagGHCRImages() {
                 commandLine 'docker','tag',"ghcr.io/zfin/zfin-"+container+":main","ghcr.io/zfin/zfin-"+container+":release-"+release
                 workingDir 'docker/'
             }
+            exec {
+                commandLine 'docker','tag',"ghcr.io/zfin/zfin-"+container+":main","ghcr.io/zfin/zfin-"+container+":main-amd64"
+                workingDir 'docker/'
+            }
         }
     }
 }
 
 task tagLatestGHCRImages() {
     doLast {
-        println 'Tagging images for Github Container Registry'
+        println 'Tagging latest images for Github Container Registry'
         for (container in containerList) {
             println container
             exec {
@@ -1094,6 +1098,10 @@ task pushGHCRImages() {
             }
             exec {
                 commandLine 'docker','push',"ghcr.io/zfin/zfin-"+container+":release-"+release
+                workingDir 'docker/'
+            }
+            exec {
+                commandLine 'docker','push',"ghcr.io/zfin/zfin-"+container+":main-amd64"
                 workingDir 'docker/'
             }
         }
