@@ -34,6 +34,7 @@ CREATE INDEX IF NOT EXISTS expression_term_fast_search_xpatres_id_index
     ON expression_term_fast_search (etfs_xpatres_pk_id);
 CREATE UNIQUE INDEX IF NOT EXISTS etfs_pk_id_index
     ON expression_term_fast_search (etfs_pk_id);
--- the antibody search filters by term (HibernateAntibodyRepository)
-CREATE INDEX IF NOT EXISTS expression_term_fast_search_term_id_index
+-- the antibody search filters by term (HibernateAntibodyRepository); a no-op where the
+-- table already has it
+CREATE INDEX IF NOT EXISTS etfs_term_zdb_id_index
     ON expression_term_fast_search (etfs_term_zdb_id);
