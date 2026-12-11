@@ -36,6 +36,7 @@ import org.zfin.marker.MarkerAttributionServiceTest;
 import org.zfin.marker.MarkerChromosomalLocationTest;
 import org.zfin.marker.MarkerServiceTest;
 import org.zfin.marker.MergeMarkerDBTest;
+import org.zfin.antibody.AntibodyRegistryLinksDbTest;
 import org.zfin.marker.repository.MarkerRepositoryTest;
 import org.zfin.marker.repository.TranscriptRepositoryTest;
 import org.zfin.mutant.MutantEntityMappingTest;
@@ -105,6 +106,7 @@ import org.zfin.sequence.reno.repository.SingleCandidateRepositoryTest;
     MappingServiceTest.class,
     MarkerChromosomalLocationTest.class,
     MarkerGoTermEvidenceRepositoryTest.class,
+    AntibodyRegistryLinksDbTest.class,
     MarkerRepositoryTest.class,
     MarkerServiceTest.class,
     MarkerAttributionServiceTest.class,
