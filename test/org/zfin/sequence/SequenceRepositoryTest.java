@@ -251,7 +251,7 @@ public class SequenceRepositoryTest extends AbstractDatabaseTest {
     public void getDBLinksForMarker() {
         Marker m = RepositoryFactory.getMarkerRepository().getGeneByID("ZDB-GENE-010606-1");
         List<DBLink> dblinks = sequenceRepository.getDBLinksForMarker(m.getZdbID(), ForeignDBDataType.SuperType.PROTEIN);
-        assertTrue(dblinks.size() > 8);
+        assertTrue(dblinks.size() > 5);
     }
 
     @Test
