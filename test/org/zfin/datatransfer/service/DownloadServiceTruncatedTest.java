@@ -9,10 +9,16 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.SocketException;
 import java.net.URL;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
 import java.nio.file.Files;
 import java.util.zip.GZIPOutputStream;
 
@@ -120,5 +126,80 @@ public class DownloadServiceTruncatedTest {
         File cut = new File(folder.getRoot(), "cut.txt");
         assertThrows(RuntimeException.class, () -> new DownloadService().downloadFile(cut, url("/file.gz"), false));
         assertFalse(cut.exists());
+    }
+
+    /*
+     * A read that fails part way through the body. Since JDK 25 this is how HttpURLConnection reports a
+     * body shorter than its Content-Length ("Premature EOF"); before that it gave a clean end of stream,
+     * which the length check after the copy catches. A dropped connection (SocketException) looks the same
+     * on any JDK. These use a connection that fails after a set number of bytes, so they do not depend on
+     * which JDK runs them.
+     */
+
+    @Test
+    public void readFailureWithKnownLengthFailsAndLeavesNoFile() throws Exception {
+        File local = new File(folder.getRoot(), "local.bin");
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> new DownloadService().downloadFileHttp(local, failingAfter(bytes(100000), 30000, 100000), false, false));
+        String message = e.getCause().getMessage();
+        assertTrue(message, message.contains("/file") && message.contains("100000") && message.contains("received 30000"));
+        assertTrue(e.getCause().getCause() instanceof SocketException);
+        assertFalse("partial file must be deleted", local.exists());
+    }
+
+    @Test
+    public void readFailureWithoutLengthDoesNotKeepThePartialFileAsTheExistingCopy() throws Exception {
+        // a dropped connection used to be taken as "could not connect, use the existing file", but the
+        // existing file had already been overwritten with the partial body
+        File local = new File(folder.getRoot(), "local.bin");
+        Files.write(local.toPath(), bytes(500));
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> new DownloadService().downloadFileHttp(local, failingAfter(bytes(100000), 30000, -1), false, false));
+        assertTrue(e.getCause().getMessage(), e.getCause().getMessage().contains("length unknown"));
+        assertFalse("partial file must be deleted", local.exists());
+    }
+
+    /** An http URL whose connection serves {@code body} with the given Content-Length and breaks after {@code failAfter} bytes. */
+    private static URL failingAfter(byte[] body, int failAfter, long contentLength) throws Exception {
+        URLStreamHandler handler = new URLStreamHandler() {
+            @Override
+            protected URLConnection openConnection(URL u) {
+                return new HttpURLConnection(u) {
+                    @Override
+                    public InputStream getInputStream() {
+                        return new InputStream() {
+                            private int position;
+
+                            @Override
+                            public int read() throws IOException {
+                                if (position == failAfter) {
+                                    throw new SocketException("Connection reset");
+                                }
+                                return body[position++] & 0xff;
+                            }
+                        };
+                    }
+
+                    @Override
+                    public long getContentLengthLong() {
+                        return contentLength;
+                    }
+
+                    @Override
+                    public void connect() {
+                    }
+
+                    @Override
+                    public void disconnect() {
+                    }
+
+                    @Override
+                    public boolean usingProxy() {
+                        return false;
+                    }
+                };
+            }
+        };
+        return new URL("http", "download.invalid", 80, "/file", handler);
     }
 }
