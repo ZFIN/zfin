@@ -233,7 +233,7 @@ delete from tmp_ortho_xref
 -- ZFIN-10368: update ncbi_ortholog_external_reference in place rather than emptying and
 -- refilling it. Natural key = all three columns (unique constraint noer_ak_index, all NOT NULL),
 -- so rows are only deleted (gone) or inserted (new); noer_pk_id and everything unchanged is kept.
--- The three notices count what changed (compare with the table's ~565k rows).
+-- The notice below counts what changed (compare with the table's ~565k rows).
 create temp table tmp_noer_desired as
   select distinct ncbigeneid as noer_other_species_ncbi_gene_id,
          xrefaccnum as noer_other_species_accession_number,
@@ -244,16 +244,37 @@ create index tmp_noer_desired_idx on tmp_noer_desired
   (noer_other_species_ncbi_gene_id, noer_other_species_accession_number, noer_fdbcont_zdb_id);
 analyze tmp_noer_desired;
 
-select 'ZFIN-10368: ncbi_ortholog_external_reference desired = ' || count(*) from tmp_noer_desired;
+-- One notice with the three counts, like the other regenerated tables. 'deleted' counts only
+-- the rows removed here; noer rows already removed by the cascade from the delete on
+-- ncbi_ortholog above (foreign key on noer_other_species_ncbi_gene_id) are not in it.
+do $$
+declare
+  n_desired bigint;
+  n_deleted bigint;
+  n_inserted bigint;
+begin
+  select count(*) into n_desired from tmp_noer_desired;
 
-with gone as (
   delete from ncbi_ortholog_external_reference live
    where not exists (select 1 from tmp_noer_desired d
                       where d.noer_other_species_ncbi_gene_id = live.noer_other_species_ncbi_gene_id
                         and d.noer_other_species_accession_number = live.noer_other_species_accession_number
-                        and d.noer_fdbcont_zdb_id = live.noer_fdbcont_zdb_id)
-  returning 1)
-select 'ZFIN-10368: ncbi_ortholog_external_reference deleted = ' || count(*) from gone;
+                        and d.noer_fdbcont_zdb_id = live.noer_fdbcont_zdb_id);
+  get diagnostics n_deleted = row_count;
+
+  insert into ncbi_ortholog_external_reference (noer_other_species_ncbi_gene_id, noer_other_species_accession_number, noer_fdbcont_zdb_id)
+    select d.noer_other_species_ncbi_gene_id, d.noer_other_species_accession_number, d.noer_fdbcont_zdb_id
+      from tmp_noer_desired d
+     where not exists (select 1 from ncbi_ortholog_external_reference live
+                        where live.noer_other_species_ncbi_gene_id = d.noer_other_species_ncbi_gene_id
+                          and live.noer_other_species_accession_number = d.noer_other_species_accession_number
+                          and live.noer_fdbcont_zdb_id = d.noer_fdbcont_zdb_id);
+  get diagnostics n_inserted = row_count;
+
+  raise notice 'ZFIN-10368: ncbi_ortholog_external_reference desired=% deleted=% inserted=%',
+      n_desired, n_deleted, n_inserted;
+end
+$$;
 
 delete from ortholog_external_reference
  where exists (Select 'x' from tmp_ortho_xref, ortholog
@@ -261,17 +282,6 @@ delete from ortholog_external_reference
 		      and ortholog.ortho_zdb_id = tmp_ortho_xref.ortho_zdb_id);
 
 --update statistics high for table tmp_ortho_xref;
-
-with added as (
-  insert into ncbi_ortholog_external_reference (noer_other_species_ncbi_gene_id, noer_other_species_accession_number, noer_fdbcont_zdb_id)
-    select d.noer_other_species_ncbi_gene_id, d.noer_other_species_accession_number, d.noer_fdbcont_zdb_id
-      from tmp_noer_desired d
-     where not exists (select 1 from ncbi_ortholog_external_reference live
-                        where live.noer_other_species_ncbi_gene_id = d.noer_other_species_ncbi_gene_id
-                          and live.noer_other_species_accession_number = d.noer_other_species_accession_number
-                          and live.noer_fdbcont_zdb_id = d.noer_fdbcont_zdb_id)
-  returning 1)
-select 'ZFIN-10368: ncbi_ortholog_external_reference inserted = ' || count(*) from added;
 
 insert into ortholog_external_reference (oef_ortho_zdb_id, oef_accession_number, oef_fdbcont_zdb_id)
   select distinct ortholog.ortho_zdb_id, xrefaccnum, fdbcont_id

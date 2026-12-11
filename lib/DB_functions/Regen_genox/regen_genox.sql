@@ -61,7 +61,7 @@ create or replace function regen_genox()
 
     -- -------------------------------------------------------------------
     -- -------------------------------------------------------------------
-    --   Get new records into genotype_figure_fast_search_new
+    --   Get new records for genotype_figure_fast_search (applied by regen_genofig_finish)
     -- -------------------------------------------------------------------
     -- -------------------------------------------------------------------
 

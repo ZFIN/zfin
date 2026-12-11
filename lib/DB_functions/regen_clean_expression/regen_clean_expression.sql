@@ -27,7 +27,7 @@ DECLARE
 
     drop table if exists clean_expression_fast_search_desired;
 
-    create table clean_expression_fast_search_desired 
+    create temporary table clean_expression_fast_search_desired 
       ( cefs_mrkr_zdb_id text not null,
         cefs_genox_zdb_id text not null
       );

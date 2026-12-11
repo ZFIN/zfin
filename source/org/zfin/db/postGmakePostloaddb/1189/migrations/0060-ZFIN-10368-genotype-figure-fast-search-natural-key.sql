@@ -1,6 +1,10 @@
 --liquibase formatted sql
 --changeset rtaylor:ZFIN-10368-genotype-figure-fast-search-natural-key
 
+-- One-time: regen_genofig_finish() used to build genotype_figure_fast_search_new; a
+-- build that died could leave it behind. Nothing creates it any more.
+DROP TABLE IF EXISTS genotype_figure_fast_search_new;
+
 -- regen_genofig_finish() now updates genotype_figure_fast_search in place, matching
 -- on every column except gffs_serial_id and gffs_date_created. Remove exact
 -- duplicates (keep the lowest gffs_serial_id; there are none in the current

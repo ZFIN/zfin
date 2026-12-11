@@ -60,8 +60,10 @@ create or replace function regen_fish_components()
              from tmp_fish_components;
 
 
-    -- the build above can repeat a key with two different fish names only if a fish
-    -- has two names; keep one deterministically so the key stays unique
+    -- tmp_fish_components_distinct is already distinct, and fish_name belongs to the fish
+    -- (one name per fish_id), so a key cannot repeat with two names today. The distinct on
+    -- stays as a guard: it keeps the unique index on the key safe whatever the build above
+    -- is later changed to produce.
     create temporary table tmp_fish_components_desired as
       select distinct on (fish_id, genotype_id, affector_id, gene_id, construct_id)
              fish_id, genotype_id, affector_id, gene_id, construct_id, fish_name

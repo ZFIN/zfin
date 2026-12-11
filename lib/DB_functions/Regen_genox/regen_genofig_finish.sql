@@ -8,13 +8,28 @@ returns text as $regen_genofig_finish$
    if (vUpdate != 't') then
 
     -- ZFIN-10368: full regen, applied incrementally. genotype_figure_fast_search_desired
-    -- (created by regen_genofig_create_temp_tables) gets what the table should hold:
-    -- the live rows of the pgs not being regenerated, minus rows whose observation is gone,
-    -- plus the freshly generated rows. The live table is then brought to that state with
+    -- (a temporary table, created here) gets what the table should hold: the live rows
+    -- of the pgs not being regenerated, minus rows whose observation is gone, plus the
+    -- freshly generated rows. The live table is then brought to that state with
     -- deletes and inserts on its natural key (all columns but gffs_serial_id; NULLs equal;
     -- unique index genotype_figure_fast_search_natkey_uq, migration 1189/0060). The table is
     -- never renamed or recreated, so its indexes and foreign keys persist and readers are
     -- not blocked. gffs_serial_id and gffs_date_created are assigned only on insert.
+    --
+    -- The remainder is taken straight from the live table, with the pgs in
+    -- regen_genofig_input_zdb_id_temp left out. regen_genox() puts every pg in that
+    -- table, so on the nightly path the remainder is empty and the result is a full
+    -- rebuild; given a subset of pgs, the other pgs' rows pass through untouched.
+    drop table if exists genotype_figure_fast_search_desired;
+    create temporary table genotype_figure_fast_search_desired
+       (gffs_geno_zdb_id  text not null,
+        gffs_fig_zdb_id text not null,
+        gffs_morph_zdb_id text,
+        gffs_pg_id int8 not null,
+        gffs_psg_id int8,
+        gffs_fish_zdb_id text not null,
+        gffs_genox_zdb_id text
+       );
 
     insert into genotype_figure_fast_search_desired(gffs_geno_zdb_id,
 						gffs_fig_zdb_id,
@@ -30,16 +45,10 @@ returns text as $regen_genofig_finish$
 				c.gffs_fish_zdb_id,
 				c.gffs_psg_id,
 				c.gffs_genox_Zdb_id 
-        from genotype_Figure_fast_Search c;
-
- 
-
-    delete from genotype_figure_fast_search_desired
-      where exists (Select 'x' from regen_genofig_input_zdb_id_temp
-   	 		where gffs_pg_id = rgfg_id);
-
-   delete from genotype_figure_fast_search_desired
-     where gffs_psg_id not in (select psg_id from phenotype_observation_generated);
+        from genotype_Figure_fast_Search c
+       where not exists (Select 'x' from regen_genofig_input_zdb_id_temp
+   	 		  where c.gffs_pg_id = rgfg_id)
+         and not (c.gffs_psg_id not in (select psg_id from phenotype_observation_generated));
 
     insert into genotype_figure_fast_search_desired
       (gffs_geno_zdb_id,

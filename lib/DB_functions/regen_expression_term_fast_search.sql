@@ -21,7 +21,7 @@ create or replace function regen_expression_term_fast_search()
     -- Every ancestor term (via all_term_contains, which includes the term itself) of the
     -- super- and subterm of each expression result in a wild-type, standard-or-generic-control
     -- experiment with an antibody. The flag marks the result's own super/sub term.
-    create table expression_term_fast_search_desired as
+    create temporary table expression_term_fast_search_desired as
     select xpatres_pk_id as etfs_xpatres_pk_id,
            alltermcon_container_zdb_id as etfs_term_zdb_id,
            -- coalesce: a NULL subterm must give false, not NULL

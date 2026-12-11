@@ -35,7 +35,7 @@ drop table if exists pheno_term_fast_search_desired;
 -- first, so an ancestor reached through more than one slot yields one row, not
 -- one per path as the old rebuild produced. (Equi-joining the distinct slots is
 -- about twice as fast as joining on "contained in (e1a, e1b, e2a, e2b)".)
-create table pheno_term_fast_search_desired as
+create temporary table pheno_term_fast_search_desired as
 with slots as (
     select psg_id, psg_tag, psg_e1a_zdb_id as term_id from phenotype_observation_generated
     union all
