@@ -5,36 +5,75 @@ without the change and on one with it, after running the same load or job on
 both, then compare the two snapshots. It covers every table, so it also shows
 side effects on tables the change was not meant to touch.
 
-The scripts are in `server_apps/DB_maintenance/postgres/`:
+The commands are in `server_apps/DB_maintenance/postgres/`; the code behind them is
+in `source/org/zfin/db/snapshot/`.
 
-| Script | What it does |
+| Command | What it does |
 |---|---|
-| `snapshot_table_summary.sh` | One CSV row per table: row count, a hash of its contents, and a "real" hash that leaves out surrogate IDs and timestamps. With `HASHDIR`, also the sorted per-row hashes, for exact row counts in the comparison. |
-| `compare_table_summaries.sh` | Joins two snapshots into a per-table report and prints a summary. |
-| `churn_columns.sh` | Decides which columns the real hash leaves out (used by the snapshot). |
-| `churn_columns.tsv` | Per-table overrides for those rules. |
+| `snapshot-table-summary` | One row per table: row count, a hash of its contents, and a "real" hash that leaves out surrogate IDs and timestamps. With `--with-hashes`, also the sorted per-row hashes, for exact row counts in the comparison; with `--with-rows`, also the rows themselves. |
+| `compare-table-summaries` | Compares two snapshot directories into a per-table report and prints a summary. Needs no database. |
+| `churn-columns` | Shows which columns the real hash leaves out for a table. |
+
+They connect to the stack's own database (`JDBC_URL` from `zfin.properties`), so
+there is nothing to configure when you run them on the stack. They are Groovy
+launchers over compiled classes: the stack needs `gradle dirtycopy` (or a normal
+build and deploy) done once after the code changes, so the classes and
+`churn_columns.tsv` are in `WEB-INF/classes`.
+
+> The old `snapshot_table_summary.sh` / `compare_table_summaries.sh` /
+> `churn_columns.sh` scripts and their environment variables (`OUTFILE`,
+> `HASHDIR`, `ROWDIR`, `BEFORE`, `AFTER`, ...) are gone; use the flags below.
 
 ## Steps
 
-On each stack, from `$SOURCEROOT/server_apps/DB_maintenance/postgres`:
+On each stack, from `$SOURCEROOT` (which is where `z run --` starts):
 
 ```bash
 # stack without the change
-DBNAME=zfindb OUTFILE=/tmp/before.csv HASHDIR=/tmp/before.hashes ./snapshot_table_summary.sh
+z run -- ./server_apps/DB_maintenance/postgres/snapshot-table-summary --with-hashes --outdir /tmp/before
 # stack with the change
-DBNAME=zfindb OUTFILE=/tmp/after.csv  HASHDIR=/tmp/after.hashes  ./snapshot_table_summary.sh
+z run -- ./server_apps/DB_maintenance/postgres/snapshot-table-summary --with-hashes --outdir /tmp/after
 ```
 
-Put both snapshots (and hash dirs) where one stack can read them, then:
+Inside a container, drop the `z run --`. `--outdir` is created, with parents, by
+the command itself, so it belongs to whoever runs it. There is no default output
+location: without `--outdir` the command stops with an error rather than writing
+into the current directory.
+
+Put both snapshot directories where one stack can read them, then:
 
 ```bash
-DBNAME=zfindb BEFORE=/tmp/before.csv AFTER=/tmp/after.csv OUT=/tmp/comparison.csv \
-  BEFORE_HASHDIR=/tmp/before.hashes AFTER_HASHDIR=/tmp/after.hashes \
-  ./compare_table_summaries.sh
+./server_apps/DB_maintenance/postgres/compare-table-summaries \
+    --before /tmp/before --after /tmp/after --out /tmp/diff
 ```
 
-`DBNAME` for the comparison can be any database psql can reach; the comparison
-only uses temp tables and does not touch the data.
+Each snapshot directory looks like this:
+
+```
+summary.csv                              one row per table
+hashes/<schema>.<table>.md5              sorted per-row hashes          (--with-hashes)
+hashes/<schema>.<table>.real.md5         same, meaningful columns only  (tables with churn columns)
+rows/<schema>.<table>.rows.tsv           every row, keyed by real hash  (--with-rows)
+```
+
+and the comparison writes `comparison.csv` (plus `rows/`, see below) under `--out`.
+A snapshot directory that already has a `summary.csv` is not overwritten unless
+you add `--force`.
+
+Options of `snapshot-table-summary` (each flag wins over its environment variable,
+shown in brackets; the variables exist so a wrapper can set them once):
+
+| Flag | |
+|---|---|
+| `--outdir DIR` | where to write (required) `[OUTDIR]` |
+| `--tables a.b,c.d` | only these `schema.table` names; a name that matches no table is an error `[TABLES]` |
+| `--schemas s1,s2` | only these schemas (default: all user schemas) `[SCHEMAS]` |
+| `--exclude REGEX` | skip tables whose `schema.table` matches `[EXCLUDE]` |
+| `--with-hashes` | also write the per-row hashes |
+| `--with-rows` | also write every table's rows; implies `--with-hashes` `[ROWS=1]` |
+| `--force` | replace an existing snapshot in `--outdir` |
+| `--registry FILE` | churn column rules (default: the bundled `churn_columns.tsv`) `[REGISTRY]` |
+| `--db`, `--host`, `--user`, `--jdbc-url` | another database than the stack's own `[DBNAME, PGHOST, PGUSER]`; `PGPASSWORD` is used if set |
 
 ## Reading the report
 
@@ -48,53 +87,52 @@ One row per table, with `status` `added`, `removed`, `changed` or `unchanged`.
   plus `churn_columns.tsv` overrides). These are the rows whose meaning changed.
   Blank when the two snapshots left out different columns.
 
-Without the hash dirs the report has counts and a changed / unchanged flag only.
+Without `hashes/` in both snapshots the report has counts and a changed /
+unchanged flag only. Duplicate rows are counted: losing one of two identical rows
+is one row removed.
 
 ## Comparing a few tables, row by row
 
-When only some tables matter, name them with `TABLES`, and add `ROWS=1` to keep
-each table's rows as well as their hashes. Then give the comparison a `ROWDIR`:
+When only some tables matter, name them with `--tables` and add `--with-rows`:
 
 ```bash
 T=public.marker,public.db_link
 # on each stack
-DBNAME=zfindb OUTFILE=/tmp/before.csv HASHDIR=/tmp/before.hashes ROWS=1 TABLES=$T ./snapshot_table_summary.sh
-DBNAME=zfindb OUTFILE=/tmp/after.csv  HASHDIR=/tmp/after.hashes  ROWS=1 TABLES=$T ./snapshot_table_summary.sh
+./server_apps/DB_maintenance/postgres/snapshot-table-summary --tables $T --with-rows --outdir /tmp/before
+./server_apps/DB_maintenance/postgres/snapshot-table-summary --tables $T --with-rows --outdir /tmp/after
 # then
-DBNAME=zfindb BEFORE=/tmp/before.csv AFTER=/tmp/after.csv OUT=/tmp/comparison.csv \
-  BEFORE_HASHDIR=/tmp/before.hashes AFTER_HASHDIR=/tmp/after.hashes ROWDIR=/tmp/changed-rows \
-  ./compare_table_summaries.sh
+./server_apps/DB_maintenance/postgres/compare-table-summaries --before /tmp/before --after /tmp/after --out /tmp/diff
 ```
 
-For each table with real churn, `ROWDIR` gets `<schema>.<table>.added.tsv` (rows
-only in the after database) and `<schema>.<table>.removed.tsv` (rows only in the
-before one). Rows are matched on their meaningful columns, so a row that only got
-a new serial ID or timestamp is not listed; a row whose meaning changed shows up
-once in each file. Every column is written, with a header line, tab separated,
+For each table with real churn, `/tmp/diff/rows/` gets `<schema>.<table>.added.tsv`
+(rows only in the after database) and `<schema>.<table>.removed.tsv` (rows only in
+the before one). Rows are matched on their meaningful columns, so a row that only
+got a new serial ID or timestamp is not listed; a row whose meaning changed shows
+up once in each file. Every column is written, with a header line, tab separated,
 with tabs, newlines and backslashes in values escaped as `\t`, `\n`, `\\`.
+`--no-rows` skips these files.
 
-A name in `TABLES` that matches no table is an error. `ROWS=1` stores a full copy
-of each table's data, so on a whole database it needs as much disk as the data
-itself; use it with `TABLES`.
+`--with-rows` stores a full copy of each table's data, so on a whole database it
+needs as much disk as the data itself; use it with `--tables`.
 
 ## Cost
 
-On a full ZFIN database a snapshot with `HASHDIR` takes about 7 minutes and the
-hash dir is about 4-5 GB. Without `HASHDIR` it is faster and writes only the CSV.
-`SCHEMAS` (comma-separated allowlist) and `EXCLUDE` (regex of `schema.table`
-names) narrow a snapshot.
+On a full ZFIN database a snapshot with `--with-hashes` takes about 7 minutes and
+the hash directory is about 4-5 GB. Without it the snapshot is faster and writes
+only `summary.csv`. The hashing and sorting happen in Postgres and the results are
+streamed to disk, so the JVM's memory use does not grow with table size.
 
 ## When the rules get a table wrong
 
 If a table shows real churn that is only IDs or load bookkeeping, add an
-`exclude` line for it to `churn_columns.tsv`; if a meaningful integer `*_id`
+`exclude` line for it to `source/org/zfin/db/snapshot/churn_columns.tsv` (then
+`gradle dirtycopy`, or pass `--registry FILE`); if a meaningful integer `*_id`
 column is being left out, add an `include` line. See the comments in that file.
 
-To see what the rules leave out for particular tables before adding a line, run
-`churn_columns.sh` on its own (the snapshot normally runs it for you):
+To see what the rules leave out for particular tables before adding a line:
 
 ```bash
-DBNAME=zfindb ./churn_columns.sh ui.term_phenotype_display public.marker
+./server_apps/DB_maintenance/postgres/churn-columns ui.term_phenotype_display public.marker
 ```
 
 It prints one line per table, `schema|table|excluded_cols|meaningful_cols`, with
