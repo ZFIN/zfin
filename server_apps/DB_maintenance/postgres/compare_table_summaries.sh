@@ -42,6 +42,13 @@
 #   OUT             comparison CSV to write (default: ./table_load_comparison.csv)
 #   BEFORE_HASHDIR  before per-row hash dir (optional; enables exact churn)
 #   AFTER_HASHDIR   after per-row hash dir (optional; enables exact churn)
+#   ROWDIR          dir to write the changed rows to (optional; needs both hash
+#                   dirs, snapshotted with ROWS=1). For each table with real churn:
+#                   <ROWDIR>/<schema>.<table>.added.tsv   rows only in AFTER
+#                   <ROWDIR>/<schema>.<table>.removed.tsv rows only in BEFORE
+#                   Rows are compared on their meaningful columns (the real hash),
+#                   and written with every column, header first, COPY text format.
+#                   Tables snapshotted without ROWS=1 are skipped.
 #
 # Example:
 #   DBNAME=zfin BEFORE=/tmp/b.csv AFTER=/tmp/a.csv OUT=/tmp/cmp.csv \
@@ -59,6 +66,7 @@ PSQL="${PGBINDIR:+$PGBINDIR/}psql"
 OUT="${OUT:-./table_load_comparison.csv}"
 BEFORE_HASHDIR="${BEFORE_HASHDIR:-}"
 AFTER_HASHDIR="${AFTER_HASHDIR:-}"
+ROWDIR="${ROWDIR:-}"
 
 CHURN=0
 if [[ -n "$BEFORE_HASHDIR" && -n "$AFTER_HASHDIR" ]]; then
@@ -66,6 +74,32 @@ if [[ -n "$BEFORE_HASHDIR" && -n "$AFTER_HASHDIR" ]]; then
 fi
 
 mkdir -p "$(dirname "$OUT")"
+if [[ -n "$ROWDIR" ]]; then
+    [[ "$CHURN" -eq 1 ]] || { echo "ROWDIR needs BEFORE_HASHDIR and AFTER_HASHDIR" >&2; exit 2; }
+    mkdir -p "$ROWDIR"
+fi
+
+# Write the rows whose real hash is on one side only: <ROWDIR>/<s.t>.added.tsv
+# (from AFTER) and .removed.tsv (from BEFORE). A hash present k times more on one
+# side gives k rows. Missing files (a table on one side only) count as empty.
+pick_rows() {   # $1: hashes wanted, $2: rows file -> header + matching rows, hash column dropped
+    [[ -f "$2" ]] || return 0
+    awk -F'\t' 'NR == FNR { want[$0]++; next }
+                 FNR == 1 || want[$1]-- > 0 { sub(/^[^\t]*\t/, ""); print }' "$1" "$2"
+}
+write_changed_rows() {
+    local fqn="$1" excl="$2" ext bh ah want
+    ext=md5; [[ -n "$excl" ]] && ext=real.md5
+    bh="$BEFORE_HASHDIR/$fqn.$ext"; ah="$AFTER_HASHDIR/$fqn.$ext"
+    [[ -f "$BEFORE_HASHDIR/$fqn.rows.tsv" || -f "$AFTER_HASHDIR/$fqn.rows.tsv" ]] || return 0
+    [[ -f "$bh" ]] || bh=/dev/null; [[ -f "$ah" ]] || ah=/dev/null
+    want=$(mktemp)
+    LC_ALL=C comm -13 "$bh" "$ah" > "$want"
+    if [[ -s "$want" ]]; then pick_rows "$want" "$AFTER_HASHDIR/$fqn.rows.tsv" > "$ROWDIR/$fqn.added.tsv"; fi
+    LC_ALL=C comm -23 "$bh" "$ah" > "$want"
+    if [[ -s "$want" ]]; then pick_rows "$want" "$BEFORE_HASHDIR/$fqn.rows.tsv" > "$ROWDIR/$fqn.removed.tsv"; fi
+    rm -f "$want"
+}
 base=$(mktemp)
 trap 'rm -f "$base"' EXIT
 
@@ -163,6 +197,9 @@ else
             removed) added=0; removed="${bcount:-0}"; radded=0; rremoved="$removed" ;;
             *)       added=0; removed=0; radded=0; rremoved=0 ;;   # unchanged
         esac
+        if [[ -n "$ROWDIR" && "$status" != unchanged && "$real_status" == changed ]]; then
+            write_changed_rows "$schema.$table" "$excl"
+        fi
         if [[ -n "$radded" ]]; then total=$(( radded + rremoved )); else total=$(( ${added:-0} + ${removed:-0} )); fi
         printf '%d\t%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
             "$total" "$schema" "$table" "$bcount" "$acount" "$delta" "$added" "$removed" "$radded" "$rremoved" "$excl" "$status"
@@ -195,4 +232,9 @@ echo ""
 echo "wrote comparison CSV: $OUT"
 if [[ "$CHURN" -eq 1 ]]; then
     echo "(with exact raw + real rows_added / rows_removed churn columns)"
+fi
+if [[ -n "$ROWDIR" ]]; then
+    n=$(find "$ROWDIR" -maxdepth 1 \( -name '*.added.tsv' -o -name '*.removed.tsv' \) \
+        | sed -E 's/\.(added|removed)\.tsv$//' | sort -u | wc -l)
+    echo "wrote changed rows for $n table(s) to: $ROWDIR"
 fi

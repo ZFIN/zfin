@@ -37,6 +37,13 @@
 # Tables with excluded columns also get <schema>.<table>.real.md5 (the per-row
 # real hashes), used for real_rows_added / real_rows_removed.
 #
+# ROWS=1 (needs HASHDIR): also write each table's rows to
+# <HASHDIR>/<schema>.<table>.rows.tsv -- a header line, then one line per row:
+# the row's real hash, then every column, in COPY text format (tab separated,
+# tabs/newlines/backslashes escaped), sorted by the real hash. With ROWDIR,
+# compare_table_summaries.sh uses these to write out the rows that changed. This
+# holds a full copy of the data, so use it with TABLES on a large database.
+#
 # Env:
 #   DBNAME    target database (required)
 #   PGBINDIR  path to psql (optional, defaults to PATH)
@@ -45,10 +52,15 @@
 #   HASHDIR   dir for per-row hash files (optional; enables exact churn)
 #   SCHEMAS   comma-separated schema allowlist (default: all user schemas)
 #   EXCLUDE   regex of fully-qualified table names to skip (default: none)
+#   TABLES    comma-separated schema.table names: snapshot only these
+#             (default: all; a name that matches no table is an error)
+#   ROWS      1 to also write each table's rows (needs HASHDIR; see above)
 #
 # Example:
 #   DBNAME=zfin OUTFILE=/tmp/before.csv ./snapshot_table_summary.sh
 #   DBNAME=zfin OUTFILE=/tmp/before.csv HASHDIR=/tmp/before.hashes ./snapshot_table_summary.sh
+#   DBNAME=zfin OUTFILE=/tmp/before.csv HASHDIR=/tmp/before.hashes ROWS=1 \
+#     TABLES=public.marker,public.db_link ./snapshot_table_summary.sh
 
 set -euo pipefail
 
@@ -58,6 +70,21 @@ OUTFILE="${OUTFILE:-./table_summary.csv}"
 HASHDIR="${HASHDIR:-}"
 SCHEMAS="${SCHEMAS:-}"
 EXCLUDE="${EXCLUDE:-}"
+TABLES="${TABLES:-}"
+ROWS="${ROWS:-}"
+[[ -z "$ROWS" || -n "$HASHDIR" ]] || { echo "ROWS needs HASHDIR" >&2; exit 2; }
+
+# TABLES -> a list of names (also passed to churn_columns.sh) and a filter.
+table_names=()
+table_filter=""
+if [[ -n "$TABLES" ]]; then
+    IFS=',' read -ra table_names <<< "${TABLES// /}"
+    for t in "${table_names[@]}"; do
+        [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$ ]] \
+            || { echo "TABLES: not a schema.table name: $t" >&2; exit 2; }
+    done
+    table_filter="AND n.nspname || '.' || c.relname IN ($(printf "'%s'," "${table_names[@]}" | sed 's/,$//'))"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -84,15 +111,23 @@ FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind = 'r'
   $schema_filter
+  $table_filter
 ORDER BY 1, 2;
 SQL
 )
+
+if [[ ${#table_names[@]} -gt 0 ]]; then
+    for t in "${table_names[@]}"; do
+        printf '%s\n' "${tables[@]}" | tr '\t' . | grep -qxF "$t" \
+            || { echo "TABLES: no such table: $t" >&2; exit 1; }
+    done
+fi
 
 # Excluded / meaningful columns per table.
 declare -A EXCL MEAN
 while IFS='|' read -r s t ex me; do
     EXCL["$s.$t"]="$ex"; MEAN["$s.$t"]="$me"
-done < <(DBNAME="$DBNAME" SCHEMAS="$SCHEMAS" bash "$SCRIPT_DIR/churn_columns.sh")
+done < <(DBNAME="$DBNAME" SCHEMAS="$SCHEMAS" bash "$SCRIPT_DIR/churn_columns.sh" ${table_names[@]+"${table_names[@]}"})
 
 # ';'-separated column names -> a quoted SQL ROW(...) expression.
 row_expr() {
@@ -142,6 +177,17 @@ for row in "${tables[@]}"; do
             else
                 real_hash=$(tr -d '\n' < "$rf" | md5sum | cut -d' ' -f1)
             fi
+        fi
+        if [[ -n "$ROWS" ]]; then
+            # Header, then the rows keyed by the same real hash as <t>.real.md5 (or
+            # <t>.md5 when nothing is excluded, where the two are the same).
+            key="${real_expr:-md5(t::text)}"
+            wf="$HASHDIR/${schema}.${table}.rows.tsv"
+            "$PSQL" -d "$DBNAME" -At -v ON_ERROR_STOP=1 -c \
+                "SELECT 'real_hash' || string_agg(E'\\t' || attname, '' ORDER BY attnum)
+                   FROM pg_attribute WHERE attrelid = '${schema}.${table}'::regclass AND attnum > 0 AND NOT attisdropped" > "$wf"
+            "$PSQL" -d "$DBNAME" -q -v ON_ERROR_STOP=1 -c \
+                "\\copy (SELECT $key, t.* FROM ${schema}.${table} t ORDER BY $key COLLATE \"C\") TO STDOUT" >> "$wf"
         fi
     else
         # count + content hash in one pass. Each row is hashed, then the per-row

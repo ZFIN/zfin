@@ -50,6 +50,33 @@ One row per table, with `status` `added`, `removed`, `changed` or `unchanged`.
 
 Without the hash dirs the report has counts and a changed / unchanged flag only.
 
+## Comparing a few tables, row by row
+
+When only some tables matter, name them with `TABLES`, and add `ROWS=1` to keep
+each table's rows as well as their hashes. Then give the comparison a `ROWDIR`:
+
+```bash
+T=public.marker,public.db_link
+# on each stack
+DBNAME=zfindb OUTFILE=/tmp/before.csv HASHDIR=/tmp/before.hashes ROWS=1 TABLES=$T ./snapshot_table_summary.sh
+DBNAME=zfindb OUTFILE=/tmp/after.csv  HASHDIR=/tmp/after.hashes  ROWS=1 TABLES=$T ./snapshot_table_summary.sh
+# then
+DBNAME=zfindb BEFORE=/tmp/before.csv AFTER=/tmp/after.csv OUT=/tmp/comparison.csv \
+  BEFORE_HASHDIR=/tmp/before.hashes AFTER_HASHDIR=/tmp/after.hashes ROWDIR=/tmp/changed-rows \
+  ./compare_table_summaries.sh
+```
+
+For each table with real churn, `ROWDIR` gets `<schema>.<table>.added.tsv` (rows
+only in the after database) and `<schema>.<table>.removed.tsv` (rows only in the
+before one). Rows are matched on their meaningful columns, so a row that only got
+a new serial ID or timestamp is not listed; a row whose meaning changed shows up
+once in each file. Every column is written, with a header line, tab separated,
+with tabs, newlines and backslashes in values escaped as `\t`, `\n`, `\\`.
+
+A name in `TABLES` that matches no table is an error. `ROWS=1` stores a full copy
+of each table's data, so on a whole database it needs as much disk as the data
+itself; use it with `TABLES`.
+
 ## Cost
 
 On a full ZFIN database a snapshot with `HASHDIR` takes about 7 minutes and the
