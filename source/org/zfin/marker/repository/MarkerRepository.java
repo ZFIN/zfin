@@ -508,7 +508,8 @@ public interface MarkerRepository {
      */
     String getAccessionNumber(Marker marker, Database.AvailableAbbrev database);
     int deleteMarkerDBLinksNotInList(ReferenceDatabase referenceDatabase, List<String> ids);
-    int deleteMarkerDBLinksByIDList(ReferenceDatabase referenceDatabase, List<String> ids);
+    /** Deletes this marker's links to the given accessions in the reference database; other markers' links are kept. */
+    int deleteMarkerDBLinksByIDList(String markerZdbID, ReferenceDatabase referenceDatabase, List<String> ids);
 
 
     List<LookupEntry> getMarkerSuggestionList(String lookupString, Marker.TypeGroup ...groups);
