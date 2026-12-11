@@ -125,7 +125,6 @@ services:
       - ${DOCKER_SOURCE_ROOTS_PATH}/docker/pg_pass:/run/secrets/pg_pass:ro
       - www_data:/opt/zfin/www_homes/zfin.org
       - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
   solr:
     build: ./solr/
     image: ghcr.io/zfin/zfin-solr:${ZFIN_RELEASE}${DOCKER_ARCH:-}
@@ -352,7 +351,6 @@ services:
       - gradle_cache:/home/gradle/.gradle
       - npm_cache:/home/gradle/.npm
       - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
   ncbiload:
     build: ./ncbiload/
     environment:
@@ -400,7 +398,6 @@ services:
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
       - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
   filebeat:
     build:
       context: ./filebeat/
@@ -416,7 +413,6 @@ services:
       - httpd_log:/var/log/httpd
       - catalina_base:/opt/zfin/catalina_bases/zfin.org
       - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro      
   metricbeat:
     image: ghcr.io/zfin/zfin-metricbeat:${ZFIN_RELEASE}${DOCKER_ARCH:-}
     build:
@@ -427,11 +423,11 @@ services:
       - logging
     environment:
       ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      TZ: ${TZ}
     volumes:
       - /proc:/hostfs/proc:ro
       - /sys/fs/cgroup:/hostfs/sys/fs/cgroup:ro
       - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro      
     depends_on:
       - elasticsearch
   kibana:
