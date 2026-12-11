@@ -78,7 +78,7 @@ source/org/zfin/zirc/
   presentation/  # DTOs + the ZircDashboardController
   service/       # LineSubmissionService: save* methods + applyPatch dispatch
 
-source/org/zfin/db/postGmakePostloaddb/1182/migrations/
+db/liquibase/postGmakePostloaddb/1182/migrations/
   0050-ZFIN-10162-zirc-line-submission.sql   # single consolidated CREATE-script
 
 tests/e2e/

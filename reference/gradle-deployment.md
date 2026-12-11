@@ -84,7 +84,7 @@ npmBuild:  frontend/javascript/react/ ──→ TARGETROOT/home/dist/
 
 ```
 compileJava:       source/*.java ──→ SOURCEROOT/home/WEB-INF/classes/
-gwtCompile:        source/org/zfin/gwt/ ──→ TARGETROOT/home/gwt/
+gwtCompile:        source/org/zfin/gwt/ + src/main/resources/org/zfin/gwt/ ──→ TARGETROOT/home/gwt/
 npmInstall:        package.json ──→ node_modules/
 npmBuild:          frontend/javascript/react/ ──→ TARGETROOT/home/dist/
 deployGitInfoFile: git rev-parse ──→ zdb_property table (DB)

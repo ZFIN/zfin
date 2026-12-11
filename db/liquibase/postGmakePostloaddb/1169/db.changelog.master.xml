@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+        http://www.liquibase.org/xml/ns/dbchangelog-ext
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd
+        http://www.liquibase.org/xml/ns/pro
+        http://www.liquibase.org/xml/ns/pro/liquibase-pro-latest.xsd">
+
+
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9621-pre.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9621.xml" />
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9621.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9663.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9514-pre.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9514.xml" />
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9514a.xml" />
+    <include file="db/liquibase/postGmakePostloaddb/1169/ZFIN-9514.sql" />
+</databaseChangeLog>

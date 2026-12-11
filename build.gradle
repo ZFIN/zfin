@@ -215,8 +215,8 @@ task reload(type: GradleBuild) {
     tasks = ['loadDatabase', 'liquibasePreBuild', 'liquibasePostBuild']
 }
 
-String preChangeLog = "source/org/zfin/db/load/db.changelog.master.xml"
-String postChangeLog = "source/org/zfin/db/postGmakePostloaddb/db.changelog.master.xml"
+String preChangeLog = "db/liquibase/load/db.changelog.master.xml"
+String postChangeLog = "db/liquibase/postGmakePostloaddb/db.changelog.master.xml"
 
 // Liquibase logs 'Reading resource: ...' at INFO for every changelog file it parses, including
 // the hundreds of migrations that already ran, which buries the changesets that actually apply.
@@ -267,6 +267,77 @@ task liquibasePostBuild {
 // Make the update task run after configuration
 liquibasePreBuild.finalizedBy('update')
 liquibasePostBuild.finalizedBy('update')
+
+// ZFIN-10334: the changelogs moved from source/org/zfin/db/ to db/liquibase/. Liquibase
+// identifies an applied changeset by id + author + filename, and databasechangelog.filename
+// holds the old path (the path of the changelog as given to include/includeAll), so without
+// this every already-applied changeset would look new. This rewrites the stored prefix before
+// `update` reads databasechangelog (Liquibase reads it once at the start of an update, so a
+// changeset inside the run could not do this).
+//
+// Idempotent: it only touches rows that still start with the old prefix, so every later run
+// reports 0. Skipped when databasechangelog does not exist (fresh database). It also fixes a
+// database restored from a dump taken before the move, and one that already ran a branch's
+// migration under the old path, so it stays in the build permanently.
+// Guard for branches that predate the move. A migration added under source/org/zfin/db/ merges
+// without conflict when its release directory is new, but nothing reads it any more, so the
+// migration would silently never run. Fail loudly instead. Wired into compileJava and every
+// Liquibase entry point (via liquibaseFixLegacyPaths).
+task checkNoLegacyDbFiles {
+    group = 'liquibase'
+    description = 'Fail if any file exists under source/org/zfin/db/ (Liquibase files moved to db/liquibase/)'
+
+    doLast {
+        def legacy = file('source/org/zfin/db')
+        if (legacy.exists()) {
+            def files = fileTree(legacy).files.collect { projectDir.toPath().relativize(it.toPath()).toString() }.sort()
+            if (!files.isEmpty()) {
+                throw new GradleException(
+                    "Liquibase changelogs live in db/liquibase/ since ZFIN-10334; git mv these there:\n  " +
+                    files.join('\n  '))
+            }
+        }
+    }
+}
+compileJava.dependsOn checkNoLegacyDbFiles
+
+task liquibaseFixLegacyPaths {
+    dependsOn checkNoLegacyDbFiles
+    group = 'liquibase'
+    description = 'Rewrite databasechangelog.filename from source/org/zfin/db/ to db/liquibase/ (idempotent)'
+
+    doLast {
+        def url = 'jdbc:postgresql://' + pghost + ':5432/' + dbname
+        // Same connection as the Liquibase activities: URL only, no explicit credentials. The
+        // driver comes from the buildscript classpath, which DriverManager cannot see from a
+        // task, so connect through the driver instance directly.
+        def driver = Class.forName('org.postgresql.Driver').getDeclaredConstructor().newInstance()
+        def sql = new groovy.sql.Sql(driver.connect(url, new Properties()))
+        try {
+            if (sql.firstRow("select to_regclass('public.databasechangelog') as t").t == null) {
+                println "liquibaseFixLegacyPaths: no databasechangelog table in ${dbname}; nothing to rewrite"
+                return
+            }
+            int rows = sql.executeUpdate('''
+                update databasechangelog
+                   set filename = regexp_replace(filename,
+                           '^source/org/zfin/db/(load|postGmakePostloaddb|postgres|examples)/',
+                           'db/liquibase/\\1/')
+                 where filename like 'source/org/zfin/db/%'
+            ''')
+            println "liquibaseFixLegacyPaths: rewrote ${rows} databasechangelog row(s) from source/org/zfin/db/ to db/liquibase/"
+        } finally {
+            sql.close()
+        }
+    }
+}
+// `update` is created by the liquibase plugin; every Liquibase entry point (liquibasePreBuild,
+// liquibasePostBuild, reload, a bare `gradle update`) goes through it.
+tasks.configureEach { t ->
+    if (t.name == 'update') {
+        t.dependsOn liquibaseFixLegacyPaths
+    }
+}
 
 // variables used for translation of keys in files in SOURCEROOT copied into TARGETROOT
 def translateVariableSet = [
@@ -1410,8 +1481,9 @@ sourceSets {
             destinationDirectory.set(file('home/WEB-INF/classes'))
         }
         resources {
-            srcDirs = ['source']
-            exclude '**/*.java'
+            // Only genuine classpath resources live here (ZFIN-10334). Liquibase changelogs and
+            // their load data are in db/liquibase/ and are read by file path, not from the classpath.
+            srcDirs = ['src/main/resources']
         }
     }
     test {
@@ -1719,9 +1791,9 @@ def copyWebAppFiles(String webappRoot) {
         include 'mchange-log.properties'
     }
 
-    // Copy Hibernate mappings, properties, and HTML templates from source
+    // Copy Hibernate mappings, properties, and HTML templates from the resources dir
     copy {
-        from 'source'
+        from 'src/main/resources'
         into webappRoot + '/WEB-INF/classes'
         include '**/*.hbm.xml'
         include '**/*.properties'
@@ -1798,16 +1870,10 @@ clean {
 task antCompile {
     description = 'Compile Java sources and copy resources (called by ant compile)'
 
-    dependsOn compileJava
+    dependsOn compileJava, processResources
 
     doLast {
-        // Copy XML files from source to classes directory (mimics Ant behavior)
-        copy {
-            from 'source'
-            into 'home/WEB-INF/classes'
-            include '**/*.xml'
-            exclude '**/.svn'
-        }
+        // Resources (processResources) go to home/WEB-INF/classes via the main source set.
         // Copy conf files that need to be on the classpath
         copy {
             from 'conf'
@@ -1834,26 +1900,14 @@ compileJava {
     options.forkOptions.memoryMaximumSize = '556m'
 }
 
-// Copy classpath-loaded templates next to their compiled consumers so they
-// resolve via getResourceAsStream from both the Ant DB_maintenance runtime
-// (which only has home/WEB-INF/classes on its classpath) and the deployed
-// webapp. Scoped narrowly to the org.zfin.report package so unrelated HTML
-// assets dropped under source/ later don't silently land on the classpath.
-task copyClasspathTemplates(type: Copy) {
-    from('source') {
-        include 'org/zfin/report/*.html'
-    }
-    into 'home/WEB-INF/classes'
-}
-compileJava.finalizedBy copyClasspathTemplates
-// Register home/WEB-INF/classes as an output of the main source set, built by
-// copyClasspathTemplates. Because it is part of sourceSets.main.output, every task
-// that consumes that output -- jar, war, all JavaExec (via runtimeClasspath),
-// compileTestJava and the tests (via classpath) -- automatically gains a dependency
-// on copyClasspathTemplates. This replaces the per-task dependsOn edges that Gradle
-// 8.x strict validation otherwise demands (and that new tasks kept forgetting).
-// Custom tasks that copy this dir by hand (e.g. dirtycopy) still declare it explicitly.
-sourceSets.main.output.dir('home/WEB-INF/classes', builtBy: copyClasspathTemplates)
+// Classpath resources (src/main/resources: report template, properties, SQL, GWT modules)
+// are written by processResources next to the compiled classes, so they resolve via
+// getResourceAsStream from both the Ant DB_maintenance runtime (which only has
+// home/WEB-INF/classes on its classpath) and the deployed webapp. Because the dir is part of
+// sourceSets.main.output, every task that consumes it (jar, war, JavaExec, tests) depends on
+// processResources automatically; no hand-written dependsOn edges are needed. Custom tasks
+// that copy the dir by hand (e.g. dirtycopy) still declare the dependency explicitly.
+sourceSets.main.output.resourcesDir = file('home/WEB-INF/classes')
 
 // ============================================================================
 // GWT COMPILATION TASKS
@@ -1889,6 +1943,7 @@ task compileGwtModule(type: JavaExec) {
         !file.name.matches('jackson-annotations-.*-sources\\.jar')
     }
     classpath = files('source') +
+                files('src/main/resources') +
                 files('home/WEB-INF/classes') +
                 filteredCompileClasspath +
                 configurations.gwtSources +
@@ -1935,6 +1990,7 @@ task gwtCompile {
                     !file.name.matches('jackson-annotations-.*-sources\\.jar')
                 }
                 classpath = files('source') +
+                            files('src/main/resources') +
                             files('home/WEB-INF/classes') +
                             filteredCompileClasspath +
                             configurations.gwtSources +
@@ -2014,7 +2070,7 @@ task npmBuild(type: Exec) {
 task dirtycopy {
     description = 'Incremental sync of classes, JSPs, and configs to Tomcat (no lib jars)'
     group = 'development'
-    dependsOn compileJava, copyClasspathTemplates
+    dependsOn compileJava, processResources
 
     def catBase = System.getenv('CATALINA_BASE') ?: '/opt/zfin/catalina_bases/zfin.org'
     def webappRoot = catBase + '/webapps/ROOT'
@@ -2022,7 +2078,7 @@ task dirtycopy {
     // Declare inputs so --continuous mode watches for changes
     inputs.dir 'home'
     inputs.dir 'conf'
-    inputs.files fileTree('source') {
+    inputs.files fileTree('src/main/resources') {
         include '**/*.hbm.xml'
         include '**/*.properties'
         include '**/*.html'

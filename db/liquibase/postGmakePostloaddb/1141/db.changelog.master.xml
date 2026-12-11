@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+
+
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8462-revert-ppa-changes.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8447-construct-edit.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8467-construct-edit.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8470-construct-edit.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8426-construct-cleanup-for-GFP.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8448-withdraw-fish-with-reference.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8471-construct-edit.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1141/ZFIN-8237-correspondence-need.sql" />
+
+</databaseChangeLog>
