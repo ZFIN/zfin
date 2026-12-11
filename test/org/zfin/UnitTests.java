@@ -12,6 +12,11 @@ import org.zfin.antibody.presentation.AntibodySearchCriteriaTest;
 import org.zfin.marker.agr.AuthorFormatCheckerTest;
 import org.zfin.marker.agr.AuthorStringParserTest;
 import org.zfin.database.DatabaseServiceTest;
+import org.zfin.db.snapshot.ChurnRulesTest;
+import org.zfin.db.snapshot.CliArgsTest;
+import org.zfin.db.snapshot.CompareRunnerTest;
+import org.zfin.db.snapshot.CsvTest;
+import org.zfin.db.snapshot.SortedMergeTest;
 import org.zfin.datatransfer.go.GafErrorSummaryTest;
 import org.zfin.datatransfer.go.GafJobEntryFormattersTest;
 import org.zfin.datatransfer.go.service.GafRelationIdTest;
@@ -90,6 +95,10 @@ import org.zfin.util.*;
         BeanCompareServiceTest.class,
         //BlastNonDBTest.class,
         BlastPresentationServiceTest.class,
+        ChurnRulesTest.class,
+        CliArgsTest.class,
+        CompareRunnerTest.class,
+        CsvTest.class,
         CurationExperimentTest.class,
         DatabaseServiceTest.class,
         DbLinkDisplayComparatorTest.class,
@@ -149,6 +158,7 @@ import org.zfin.util.*;
         SequenceTest.class,
         SerializationTests.class,
         SortAnatomyResultsTest.class,
+        SortedMergeTest.class,
         StagePresentationTest.class,
         StageRangeIntersectionTest.class,
         StageRangeUnionTest.class,

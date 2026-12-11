@@ -10,6 +10,7 @@ import org.zfin.construct.ConstructTest;
 import org.zfin.curation.repository.CurationRepositoryTest;
 import org.zfin.database.InformixUtilTest;
 import org.zfin.database.presentation.DatabaseServiceDbTest;
+import org.zfin.db.snapshot.SnapshotRunnerDbTest;
 import org.zfin.datatransfer.go.GafParserUnitTest;
 import org.zfin.datatransfer.go.service.FpInferenceGafServiceTest;
 import org.zfin.datatransfer.go.service.GafServiceTest;
@@ -79,6 +80,7 @@ import org.zfin.sequence.reno.repository.SingleCandidateRepositoryTest;
     CurationRepositoryTest.class,
     CurationRPCTest.class,
     DatabaseServiceDbTest.class,
+    SnapshotRunnerDbTest.class,
     DeleteRuleTest.class,
     DevelopmentStageTest.class,
     DisplayGroupRepositoryTest.class,

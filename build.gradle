@@ -1839,9 +1839,12 @@ compileJava {
 // (which only has home/WEB-INF/classes on its classpath) and the deployed
 // webapp. Scoped narrowly to the org.zfin.report package so unrelated HTML
 // assets dropped under source/ later don't silently land on the classpath.
+// (Also the db snapshot tools' churn_columns.tsv.)
 task copyClasspathTemplates(type: Copy) {
     from('source') {
         include 'org/zfin/report/*.html'
+        // churn column rules read by the db snapshot tools (org.zfin.db.snapshot.ChurnColumns)
+        include 'org/zfin/db/snapshot/*.tsv'
     }
     into 'home/WEB-INF/classes'
 }
