@@ -30,21 +30,27 @@ On each stack, from `$SOURCEROOT` (which is where `z run --` starts):
 
 ```bash
 # stack without the change
-z run -- ./server_apps/DB_maintenance/postgres/snapshot-table-summary --with-hashes --outdir /tmp/before
+z run -- ./server_apps/DB_maintenance/postgres/snapshot-table-summary --with-hashes --outdir cmp-out/before
 # stack with the change
-z run -- ./server_apps/DB_maintenance/postgres/snapshot-table-summary --with-hashes --outdir /tmp/after
+z run -- ./server_apps/DB_maintenance/postgres/snapshot-table-summary --with-hashes --outdir cmp-out/after
 ```
 
-Inside a container, drop the `z run --`. `--outdir` is created, with parents, by
-the command itself, so it belongs to whoever runs it. There is no default output
+Inside a container, drop the `z run --`. Use a path inside the worktree, as above:
+`z run` starts a fresh container (`--rm`) in `$SOURCEROOT`, which is the worktree,
+so files written there land on the host, while anything under `/tmp` is gone when
+the command exits. `--outdir` is created, with parents, by the command itself, so
+it belongs to whoever runs it. `cmp-out/` is untracked: delete it when you are done. There is no default output
 location: without `--outdir` the command stops with an error rather than writing
 into the current directory.
 
-Put both snapshot directories where one stack can read them, then:
+To compare two stacks, copy one stack's snapshot directory into the other's
+worktree with `cp -r` (not hard links: the files belong to the container user, and
+the kernel refuses hard links to files you do not own), so both are under
+`cmp-out/` in one worktree. Then:
 
 ```bash
 ./server_apps/DB_maintenance/postgres/compare-table-summaries \
-    --before /tmp/before --after /tmp/after --out /tmp/diff
+    --before cmp-out/before --after cmp-out/after --out cmp-out/diff
 ```
 
 Each snapshot directory looks like this:
@@ -98,13 +104,13 @@ When only some tables matter, name them with `--tables` and add `--with-rows`:
 ```bash
 T=public.marker,public.db_link
 # on each stack
-./server_apps/DB_maintenance/postgres/snapshot-table-summary --tables $T --with-rows --outdir /tmp/before
-./server_apps/DB_maintenance/postgres/snapshot-table-summary --tables $T --with-rows --outdir /tmp/after
+./server_apps/DB_maintenance/postgres/snapshot-table-summary --tables $T --with-rows --outdir cmp-out/before
+./server_apps/DB_maintenance/postgres/snapshot-table-summary --tables $T --with-rows --outdir cmp-out/after
 # then
-./server_apps/DB_maintenance/postgres/compare-table-summaries --before /tmp/before --after /tmp/after --out /tmp/diff
+./server_apps/DB_maintenance/postgres/compare-table-summaries --before cmp-out/before --after cmp-out/after --out cmp-out/diff
 ```
 
-For each table with real churn, `/tmp/diff/rows/` gets `<schema>.<table>.added.tsv`
+For each table with real churn, `cmp-out/diff/rows/` gets `<schema>.<table>.added.tsv`
 (rows only in the after database) and `<schema>.<table>.removed.tsv` (rows only in
 the before one). Rows are matched on their meaningful columns, so a row that only
 got a new serial ID or timestamp is not listed; a row whose meaning changed shows
