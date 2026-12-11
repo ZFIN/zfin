@@ -234,7 +234,9 @@ services:
     environment:
       CATALINA_BASE: /opt/zfin/catalina_bases/zfin.org
       INSTANCE: docker
-      CATALINA_OPTS: -Xms2048m -Xmx8192m -Xss2m
+      # Heap sized for PROD by default (2048m / 20g; prod commits ~8 GiB, max was 19.6 GiB).
+      # A smaller host can set DOCKER_TOMCAT_XMS / DOCKER_TOMCAT_XMX lower in its .env.
+      CATALINA_OPTS: -Xms${DOCKER_TOMCAT_XMS:-2048m} -Xmx${DOCKER_TOMCAT_XMX:-20g} -Xss2m
       UMASK: "002"
       TZ: ${TZ}
     volumes:
@@ -264,7 +266,9 @@ services:
     environment:
       CATALINA_BASE: /opt/zfin/catalina_bases/zfin.org
       INSTANCE: docker
-      CATALINA_OPTS: -Xms2048m -Xmx8192m -Xss2m
+      # Heap sized for PROD by default (2048m / 20g; prod commits ~8 GiB, max was 19.6 GiB).
+      # A smaller host can set DOCKER_TOMCAT_XMS / DOCKER_TOMCAT_XMX lower in its .env.
+      CATALINA_OPTS: -Xms${DOCKER_TOMCAT_XMS:-2048m} -Xmx${DOCKER_TOMCAT_XMX:-20g} -Xss2m
       UMASK: "002"
       TZ: ${TZ}
       JPDA_ADDRESS: "*:5000"

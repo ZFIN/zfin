@@ -30,3 +30,10 @@ OPENIDC_CLIENTID=dazed.zfin.org
 OPENIDC_CLIENTSECRET=secret-from-keycloak
 DOCKER_HTTPD_HTTP_PORT=8080-8089
 DOCKER_HTTPD_HTTPS_PORT=8443-8452
+
+# Tomcat heap. The defaults (2048m / 20g) are sized for production; set lower on a smaller host.
+#DOCKER_TOMCAT_XMS=2048m
+#DOCKER_TOMCAT_XMX=8g
+# Solr heap and container memory limit. The defaults (12g / 16g) are sized for production too.
+#DOCKER_SOLR_HEAP=12g
+#DOCKER_SOLR_MEM_LIMIT=16g
