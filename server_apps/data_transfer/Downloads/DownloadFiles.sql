@@ -1557,7 +1557,7 @@ select fc_fish_zdb_id, fc_fish_name, fc_gene_zdb_id, a.mrkr_abbrev, fc_affector_
      on c.mrkr_Zdb_id = fc_construct_zdb_id
    where fc_affector_zdb_id like 'ZDB-ALT%'
 ;
-\copy (select * from fish_components_fish order by fc_fish_name) to './downloadsStaging/fish_components_fish.txt' with delimiter as '	' null as '';
+\copy (select * from fish_components_fish order by fc_fish_name, fc_fish_zdb_id, fc_gene_zdb_id, fc_affector_zdb_id, fc_construct_zdb_id, fc_genotype_zdb_id, genoback_background_zdb_id) to './downloadsStaging/fish_components_fish.txt' with delimiter as '	' null as '';
 
 --Create a view that simply maps fish IDs to genes (joined by '|')
 CREATE TEMP VIEW fish_components_map_to_genes AS
