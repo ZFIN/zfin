@@ -2030,8 +2030,31 @@ task dirtycopy {
 
     doLast {
         copyWebAppFiles(webappRoot)
+        pruneStaleClasses(webappRoot)
         println "Incremental sync complete -> ${webappRoot}"
     }
+}
+
+// copyWebAppFiles only ever adds, so a class whose source was deleted stays deployed after an
+// incremental sync -- and one that registers itself (a Spring WebApplicationInitializer, a
+// @Component) can stop the webapp starting. Remove deployed .class files that compileJava no
+// longer produces. Classes only: every deployed .class comes from home/WEB-INF/classes, where
+// Gradle's incremental compile already drops stale ones, so this can only remove what is stale.
+// Resources and JSPs are left alone; they arrive from several places.
+def pruneStaleClasses(String webappRoot) {
+    def deployed = file(webappRoot + '/WEB-INF/classes')
+    def built = file('home/WEB-INF/classes')
+    if (!deployed.isDirectory()) return
+    // Nothing compiled means nothing to compare against -- never treat that as "all stale".
+    if (fileTree(built) { include '**/*.class' }.isEmpty()) return
+    def stale = fileTree(deployed) { include '**/*.class' }.files.findAll { f ->
+        !new File(built, deployed.toPath().relativize(f.toPath()).toString()).exists()
+    }
+    stale.each { f ->
+        println "  removing stale class: ${deployed.toPath().relativize(f.toPath())}"
+        f.delete()
+    }
+    if (stale) println "Removed ${stale.size()} stale class file(s) from ${deployed}"
 }
 
 // ============================================================================
