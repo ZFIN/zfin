@@ -69,6 +69,12 @@ public class BatchOperations {
      * @param rows          one map per row; each map's keys are the column names to populate
      */
     public static void bulkInsert(String baseTableName, List<Map<String, Object>> rows) {
+        //ZFIN-10580: the constructor reads the column names from the first row, so an empty list used to throw
+        //ArrayIndexOutOfBoundsException. Callers can legitimately end up with nothing to insert (e.g. every
+        //planned protein_to_interpro row filtered out), and that is not an error.
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
         new BatchOperations(baseTableName, rows).execute();
     }
 
@@ -78,6 +84,9 @@ public class BatchOperations {
      * run custom follow-up SQL.
      */
     public static void loadRowsIntoTable(String tableName, List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
         BatchOperations inserter = new BatchOperations(tableName, rows);
         inserter.setTempTableOverride(tableName);
         inserter.loadBatchData();
