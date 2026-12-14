@@ -1,11 +1,16 @@
 package org.zfin.db.snapshot;
 
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVPrinter;
+import org.apache.commons.csv.CSVRecord;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringWriter;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -117,6 +122,52 @@ public class CompareRunnerTest {
         assertEquals("schema_name,table_name,before_count,after_count,delta,real_status,excluded_cols,status", csv.get(0));
         assertEquals("public,t,5,9,4,changed,,changed", csv.get(1));
         assertEquals("public,u,1,1,0,unchanged,,unchanged", csv.get(2));
+    }
+
+    @Test
+    public void csvIsWrittenWithNewlinesAndQuotesOnlyWhenNeeded() throws IOException {
+        StringWriter sw = new StringWriter();
+        try (CSVPrinter p = new CSVPrinter(sw, SnapshotRunner.CSV_FORMAT)) {
+            p.printRecord("public", "marker", 12L, null, "", "id;created", "with,comma", "say \"hi\"", "l1\nl2");
+        }
+        assertEquals("public,marker,12,,,id;created,\"with,comma\",\"say \"\"hi\"\"\",\"l1\nl2\"\n", sw.toString());
+    }
+
+    @Test
+    public void summaryFieldsWithCommaQuoteAndLineBreakSurviveTheRoundTrip() throws IOException {
+        String awkward = "a,b \"q\"\nz";
+        Path b = tmp.getRoot().toPath().resolve("b");
+        Path a = tmp.getRoot().toPath().resolve("a");
+        for (Path d : new Path[]{b, a}) {
+            StringWriter sw = new StringWriter();
+            try (CSVPrinter p = new CSVPrinter(sw, SnapshotRunner.CSV_FORMAT)) {
+                p.printRecord((Object[]) SnapshotRunner.SUMMARY_HEADER.split(","));
+                p.printRecord("public", "t", 5, "x", awkward, "x");
+                p.printRecord("public", "u", 1, "q", "", "q");
+            }
+            write(d.resolve("summary.csv"), sw.toString());
+        }
+        Path out = tmp.getRoot().toPath().resolve("out");
+        compare(b, a, out, false);
+        String raw = read(out.resolve("comparison.csv"));
+        assertFalse("no carriage returns", raw.contains("\r"));
+        assertTrue(raw.contains("\"a,b \"\"q\"\"\nz\""));
+        try (CSVParser p = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get().parse(new java.io.StringReader(raw))) {
+            List<CSVRecord> recs = p.getRecords();
+            assertEquals(2, recs.size());
+            assertEquals(awkward, recs.get(0).get("excluded_cols"));
+            assertEquals("", recs.get(1).get("excluded_cols"));
+        }
+    }
+
+    @Test
+    public void summaryColumnsAreReadByNameNotPosition() throws IOException {
+        Path b = tmp.getRoot().toPath().resolve("b");
+        Path a = tmp.getRoot().toPath().resolve("a");
+        write(b.resolve("summary.csv"), "table_name,schema_name,content_hash,row_count\nt,public,x,5\n");
+        write(a.resolve("summary.csv"), "table_name,schema_name,content_hash,row_count\nt,public,y,9\n");
+        List<String> csv = compare(b, a, tmp.getRoot().toPath().resolve("out"), false);
+        assertEquals("public,t,5,9,4,n/a,,changed", csv.get(1));
     }
 
     @Test

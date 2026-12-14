@@ -1,5 +1,8 @@
 package org.zfin.db.snapshot;
 
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVPrinter;
+import org.apache.commons.csv.QuoteMode;
 import org.postgresql.PGConnection;
 import org.postgresql.copy.CopyManager;
 
@@ -39,6 +42,12 @@ public class SnapshotRunner {
     public static final String SUMMARY = "summary.csv";
     public static final String HASHES = "hashes";
     public static final String ROWS = "rows";
+    /** How both tools write CSV: comma, quote only when needed, "\n" line ends (Commons CSV defaults to "\r\n"). */
+    static final CSVFormat CSV_FORMAT = CSVFormat.DEFAULT.builder()
+            .setQuoteMode(QuoteMode.MINIMAL)
+            .setRecordSeparator("\n")
+            .get();
+
     public static final String SUMMARY_HEADER = "schema_name,table_name,row_count,content_hash,excluded_cols,real_hash";
     static final Pattern TABLE_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$");
 
@@ -157,9 +166,8 @@ public class SnapshotRunner {
 
         out.println("Snapshotting " + tables.size() + " tables to " + opt.outdir);
         Path tmp = opt.outdir.resolve(SUMMARY + ".tmp");
-        try (java.io.BufferedWriter w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-            w.write(SUMMARY_HEADER);
-            w.write('\n');
+        try (CSVPrinter printer = new CSVPrinter(Files.newBufferedWriter(tmp, StandardCharsets.UTF_8), CSV_FORMAT)) {
+            printer.printRecord((Object[]) SUMMARY_HEADER.split(","));
             for (TableRef t : tables) {
                 if (opt.exclude != null && opt.exclude.matcher(t.fqn()).find()) {
                     out.println("skip   " + t.fqn());
@@ -170,8 +178,7 @@ public class SnapshotRunner {
                 List<String> meaningful = tc == null ? List.of() : tc.meaningful;
                 String[] r = snapshot(t, excluded, meaningful);
                 out.println("snap   " + t.fqn() + "  (rows=" + r[0] + ")");
-                w.write(Csv.join(t.schema, t.table, r[0], r[1], String.join(";", excluded), r[2]));
-                w.write('\n');
+                printer.printRecord(t.schema, t.table, r[0], r[1], String.join(";", excluded), r[2]);
             }
         }
         Files.move(tmp, summary, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

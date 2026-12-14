@@ -15,7 +15,6 @@ import org.zfin.database.DatabaseServiceTest;
 import org.zfin.db.snapshot.ChurnRulesTest;
 import org.zfin.db.snapshot.CliArgsTest;
 import org.zfin.db.snapshot.CompareRunnerTest;
-import org.zfin.db.snapshot.CsvTest;
 import org.zfin.db.snapshot.SortedMergeTest;
 import org.zfin.datatransfer.go.GafErrorSummaryTest;
 import org.zfin.datatransfer.go.GafJobEntryFormattersTest;
@@ -98,7 +97,6 @@ import org.zfin.util.*;
         ChurnRulesTest.class,
         CliArgsTest.class,
         CompareRunnerTest.class,
-        CsvTest.class,
         CurationExperimentTest.class,
         DatabaseServiceTest.class,
         DbLinkDisplayComparatorTest.class,

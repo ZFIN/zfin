@@ -1,6 +1,10 @@
 package org.zfin.db.snapshot;
 
-import java.io.BufferedReader;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVPrinter;
+import org.apache.commons.csv.CSVRecord;
+
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -82,24 +86,19 @@ public class CompareRunner {
             throw new UsageException("not a snapshot directory (no " + SnapshotRunner.SUMMARY + "): " + dir);
         }
         Map<String, Snap> m = new TreeMap<>(CompareRunner::compareNames);
-        try (BufferedReader r = Files.newBufferedReader(f, StandardCharsets.UTF_8)) {
-            String header = r.readLine();
-            boolean hasReal = header != null && header.contains(",real_hash");
-            String line;
-            while ((line = r.readLine()) != null) {
-                if (line.isEmpty()) {
-                    continue;
-                }
-                List<String> c = Csv.parseLine(line);
+        CSVFormat in = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try (CSVParser p = in.parse(Files.newBufferedReader(f, StandardCharsets.UTF_8))) {
+            boolean hasReal = p.getHeaderMap().containsKey("real_hash");
+            for (CSVRecord c : p) {
                 Snap s = new Snap();
-                s.schema = c.get(0);
-                s.table = c.get(1);
-                s.count = Long.parseLong(c.get(2));
-                s.contentHash = c.get(3);
+                s.schema = c.get("schema_name");
+                s.table = c.get("table_name");
+                s.count = Long.parseLong(c.get("row_count"));
+                s.contentHash = c.get("content_hash");
                 s.hasReal = hasReal;
                 if (hasReal) {
-                    s.excluded = c.get(4);
-                    s.realHash = c.get(5);
+                    s.excluded = c.get("excluded_cols");
+                    s.realHash = c.get("real_hash");
                 }
                 m.put(s.schema + "." + s.table, s);
             }
@@ -162,15 +161,15 @@ public class CompareRunner {
                     .thenComparing(Comparator.comparingLong((Row r) -> Math.abs(r.delta)).reversed()));
         }
         Path csv = outDir.resolve(COMPARISON);
-        try (BufferedWriter w = Files.newBufferedWriter(csv, StandardCharsets.UTF_8)) {
-            w.write(churn ? CHURN_HEADER : COUNTS_HEADER);
-            w.write('\n');
+        try (CSVPrinter w = new CSVPrinter(Files.newBufferedWriter(csv, StandardCharsets.UTF_8), SnapshotRunner.CSV_FORMAT)) {
+            w.printRecord((Object[]) (churn ? CHURN_HEADER : COUNTS_HEADER).split(","));
             for (Row r : sorted) {
-                w.write(churn
-                        ? Csv.join(r.schema, r.table, r.before, r.after, r.delta, r.rowsAdded, r.rowsRemoved,
-                        r.realAdded, r.realRemoved, r.excluded, r.status)
-                        : Csv.join(r.schema, r.table, r.before, r.after, r.delta, r.realStatus, r.excluded, r.status));
-                w.write('\n');
+                if (churn) {
+                    w.printRecord(r.schema, r.table, r.before, r.after, r.delta, r.rowsAdded, r.rowsRemoved,
+                            r.realAdded, r.realRemoved, r.excluded, r.status);
+                } else {
+                    w.printRecord(r.schema, r.table, r.before, r.after, r.delta, r.realStatus, r.excluded, r.status);
+                }
             }
         }
         summarize(sorted, churn, csv, rowsPossible, rowsOut);
