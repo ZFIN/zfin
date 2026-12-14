@@ -4,8 +4,17 @@ returns text as $regen_genofig_finish$
     n_desired bigint;
     n_deleted bigint;
     n_inserted bigint;
+    skipped boolean := false;
  begin 
    if (vUpdate != 't') then
+
+    -- ZFIN-10368: the web app's per-phenotype save (the else branch) writes this table
+    -- too, so the two writers are serialized with a transaction-level advisory lock on
+    -- the table name. This (nightly) side waits for the lock: the curator's transaction
+    -- is short. The curator side only tries it, and skips its refresh (with a notice) if
+    -- this transaction holds it; the next nightly regen then picks the change up. The lock is taken before the desired set is built so that set sees every row a
+    -- curator committed before it. It is released when the transaction ends.
+    perform pg_advisory_xact_lock(hashtext('genotype_figure_fast_search'));
 
     -- ZFIN-10368: full regen, applied incrementally. genotype_figure_fast_search_desired
     -- (a temporary table, created here) gets what the table should hold: the live rows
@@ -15,6 +24,14 @@ returns text as $regen_genofig_finish$
     -- unique index genotype_figure_fast_search_natkey_uq, migration 1189/0060). The table is
     -- never renamed or recreated, so its indexes and foreign keys persist and readers are
     -- not blocked. gffs_serial_id and gffs_date_created are assigned only on insert.
+    --
+    -- gffs_pg_id and gffs_psg_id have foreign keys with on delete cascade (migration
+    -- 1189/0070). The phenotype mart (regen_phenotype_mart) deletes the pgs / psgs that are
+    -- gone, before regen_genox() runs, and that already removes their rows here. The
+    -- "deleted" in the notice below counts only the rows still present when this runs
+    -- (changed rows, and rows of pgs no longer generated); the cascaded ones are not in it.
+    -- gffs_psg_id is NOT NULL (the same migration), so the filter on
+    -- phenotype_observation_generated below is normally a no-op; it is cheap and stays as a guard.
     --
     -- The remainder is taken straight from the live table, with the pgs in
     -- regen_genofig_input_zdb_id_temp left out. regen_genox() puts every pg in that
@@ -26,7 +43,7 @@ returns text as $regen_genofig_finish$
         gffs_fig_zdb_id text not null,
         gffs_morph_zdb_id text,
         gffs_pg_id int8 not null,
-        gffs_psg_id int8,
+        gffs_psg_id int8 not null,
         gffs_fish_zdb_id text not null,
         gffs_genox_zdb_id text
        );
@@ -48,7 +65,7 @@ returns text as $regen_genofig_finish$
         from genotype_Figure_fast_Search c
        where not exists (Select 'x' from regen_genofig_input_zdb_id_temp
    	 		  where c.gffs_pg_id = rgfg_id)
-         and not (c.gffs_psg_id not in (select psg_id from phenotype_observation_generated));
+         and c.gffs_psg_id in (select psg_id from phenotype_observation_generated);
 
     insert into genotype_figure_fast_search_desired
       (gffs_geno_zdb_id,
@@ -102,7 +119,13 @@ returns text as $regen_genofig_finish$
 
     drop table genotype_figure_fast_search_desired;
 
-   else 
+   elsif not pg_try_advisory_xact_lock(hashtext('genotype_figure_fast_search')) then
+        -- ZFIN-10368: see the lock above. The nightly regen is applying its changes right
+        -- now. Do not wait and do not fail the curator's save: skip this refresh. The
+        -- rows for this pg are picked up by the next nightly regen.
+        raise warning 'ZFIN-10368: genotype_figure_fast_search refresh for pg_id % skipped: the nightly regen holds the table; the next nightly regen will pick the change up', pgId;
+        skipped := true;
+   else
    	delete from genotype_figure_fast_search where gffs_pg_id = pgId;
 
         delete from genotype_figure_fast_search
@@ -133,6 +156,9 @@ returns text as $regen_genofig_finish$
   delete from regen_genofig_temp;
   delete from regen_genofig_input_zdb_id_temp;
 
+  if skipped then
+    return 'regen_genofig_finish skipped for pg_id ' || pgId || ' (nightly regen running)';
+  end if;
   return 'regen_genox() completed without error; success!';
   exception when raise_exception then
   	    return errorHint; 

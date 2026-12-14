@@ -28,6 +28,11 @@ DECLARE
     t_deleted timestamptz;
 BEGIN
 
+-- ZFIN-10368: one writer at a time. This job can be started twice (the nightly job and the
+-- manual one both run it); two concurrent applies would collide on the natural-key unique
+-- index. Waits, and holds the lock until the transaction ends.
+perform pg_advisory_xact_lock(hashtext('pheno_term_fast_search'));
+
 drop table if exists pheno_term_fast_search_desired;
 
 -- Direct annotations, plus every ancestor term (via all_term_contains) of each

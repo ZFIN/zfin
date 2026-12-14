@@ -12,6 +12,10 @@ DECLARE
     n_deleted bigint;
     n_inserted bigint;
   begin 
+    -- ZFIN-10368: one writer at a time. This job can be started twice (the nightly job and the
+    -- manual one both run it); two concurrent applies would collide on the natural-key unique
+    -- index. Waits, and holds the lock until the transaction ends.
+    perform pg_advisory_xact_lock(hashtext('clean_expression_fast_search'));
 
 
     -- -------------------------------------------------------------------

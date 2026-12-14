@@ -13,6 +13,12 @@ create or replace function regen_fish_components()
     n_updated bigint;
     n_inserted bigint;
   begin
+    -- ZFIN-10368: one writer at a time. This job can be started twice (the nightly job and the
+    -- manual one both run it); two concurrent applies would collide on the natural-key unique
+    -- index. Waits, and holds the lock until the transaction ends.
+    perform pg_advisory_xact_lock(hashtext('fish_components'));
+
+	drop table if exists tmp_fish_components;
 	create temporary table tmp_fish_components (fish_id text,
 	       	    	  		       affector_id text, 
 			  		       gene_id text,
@@ -21,6 +27,7 @@ create or replace function regen_fish_components()
 					       genotype_id text
 					       );
 
+	drop table if exists tmp_fish_components_distinct;
 	create temporary table tmp_fish_components_distinct (fish_id text,
 	       	    	  		       affector_id text, 
 			  		       gene_id text,
@@ -64,6 +71,7 @@ create or replace function regen_fish_components()
     -- (one name per fish_id), so a key cannot repeat with two names today. The distinct on
     -- stays as a guard: it keeps the unique index on the key safe whatever the build above
     -- is later changed to produce.
+    drop table if exists tmp_fish_components_desired;
     create temporary table tmp_fish_components_desired as
       select distinct on (fish_id, genotype_id, affector_id, gene_id, construct_id)
              fish_id, genotype_id, affector_id, gene_id, construct_id, fish_name
@@ -107,5 +115,7 @@ create or replace function regen_fish_components()
         n_desired, n_deleted, n_updated, n_inserted;
 
     drop table tmp_fish_components_desired;
+    drop table tmp_fish_components_distinct;
+    drop table tmp_fish_components;
 end;
 $$ LANGUAGE plpgsql;
