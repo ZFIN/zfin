@@ -8,7 +8,7 @@ import {
     rankWith,
 } from '@jsonforms/core';
 import { withJsonFormsControlProps } from '@jsonforms/react';
-import { viewConfigFrom, leafOf, commentsEnabled } from '../useViewConfig';
+import { viewConfigFrom, leafOf, commentsEnabled, fieldDomId, fieldLabelId } from '../useViewConfig';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FieldHistory } from '../../components/FieldHistory';
 import { FieldComments } from '../../components/FieldComments';
@@ -30,8 +30,8 @@ import { UNKNOWN_ANSWER } from '../../api/types';
 function YesNoRadioRenderer({ data, handleChange, path, label, visible, config, uischema, schema }: ControlProps) {
     if (visible === false) {return null;}
     const fieldName = leafOf(path);
-    const labelId = `fr-label-${fieldName}`;
-    const name = `fr-${fieldName}-group`;
+    const labelId = fieldLabelId(config, fieldName);
+    const name = `${fieldDomId(config, fieldName)}-group`;
     const view = viewConfigFrom(config);
     const allowUnknown = schema.enum?.includes(UNKNOWN_ANSWER) === true;
 
@@ -75,39 +75,39 @@ function YesNoRadioRenderer({ data, handleChange, path, label, visible, config, 
                     <div className='form-check form-check-inline'>
                         <input
                             type='radio'
-                            id={`fr-${fieldName}-true`}
+                            id={`${fieldDomId(config, fieldName)}-true`}
                             className='form-check-input'
                             name={name}
                             value='true'
                             checked={data === true}
                             onChange={() => handleChange(path, true)}
                         />
-                        <label className='form-check-label' htmlFor={`fr-${fieldName}-true`}>Yes</label>
+                        <label className='form-check-label' htmlFor={`${fieldDomId(config, fieldName)}-true`}>Yes</label>
                     </div>
                     <div className='form-check form-check-inline'>
                         <input
                             type='radio'
-                            id={`fr-${fieldName}-false`}
+                            id={`${fieldDomId(config, fieldName)}-false`}
                             className='form-check-input'
                             name={name}
                             value='false'
                             checked={data === false}
                             onChange={() => handleChange(path, false)}
                         />
-                        <label className='form-check-label' htmlFor={`fr-${fieldName}-false`}>No</label>
+                        <label className='form-check-label' htmlFor={`${fieldDomId(config, fieldName)}-false`}>No</label>
                     </div>
                     {allowUnknown && (
                         <div className='form-check form-check-inline'>
                             <input
                                 type='radio'
-                                id={`fr-${fieldName}-unknown`}
+                                id={`${fieldDomId(config, fieldName)}-unknown`}
                                 className='form-check-input'
                                 name={name}
                                 value={UNKNOWN_ANSWER}
                                 checked={data === UNKNOWN_ANSWER}
                                 onChange={() => handleChange(path, UNKNOWN_ANSWER)}
                             />
-                            <label className='form-check-label' htmlFor={`fr-${fieldName}-unknown`}>Unknown</label>
+                            <label className='form-check-label' htmlFor={`${fieldDomId(config, fieldName)}-unknown`}>Unknown</label>
                         </div>
                     )}
                 </div>

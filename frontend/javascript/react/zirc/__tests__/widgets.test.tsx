@@ -571,6 +571,40 @@ describe('yesNoRadio widget', () => {
         },
     });
 
+    // ZFIN-10672: with lethality asked in every phenotype, two cards with the
+    // same yes/no field are open at once. The ids and the radio-group name were
+    // built from the field name alone, so the second card's "No" label pointed
+    // at the first card's radio and its answer was saved to the first phenotype.
+    it('keeps two cards with the same field apart', async () => {
+        const first = renderForm({
+            schema: yesNoSchema(true),
+            uischema: control('yesNoRadio', 'lethal'),
+            data: { lethal: true },
+            config: { recId: 'ZIRC-PHEN-1' },
+        });
+        const second = renderForm({
+            schema: yesNoSchema(true),
+            uischema: control('yesNoRadio', 'lethal'),
+            data: { lethal: null },
+            config: { recId: 'ZIRC-PHEN-3' },
+        });
+
+        const noLabels = screen.getAllByText('No');
+        assert.equal(noLabels.length, 2);
+        fireEvent.click(noLabels[1]);
+
+        await waitFor(() => {
+            assert.equal(second.latest().lethal, false);
+        });
+        assert.equal(first.latest().lethal, true, 'the first card must not change');
+        const yes = screen.getAllByLabelText('Yes') as HTMLInputElement[];
+        assert.equal(yes[0].checked, true, 'the first card Yes stays checked');
+        assert.notEqual(yes[0].name, yes[1].name, 'each card is its own radio group');
+        assert.notEqual(yes[0].id, yes[1].id);
+        first.cleanupFetch();
+        second.cleanupFetch();
+    });
+
     it('offers only Yes and No for a plain nullable boolean', () => {
         const h = renderForm({
             schema: yesNoSchema(false),
