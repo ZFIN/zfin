@@ -1,6 +1,7 @@
 package org.zfin.uniprot.secondary;
 
 import org.junit.Test;
+import org.zfin.uniprot.UniProtFilterTask;
 import org.zfin.uniprot.adapter.RichSequenceAdapter;
 import org.zfin.uniprot.datfiles.UniprotReleaseRecords;
 import org.zfin.uniprot.dto.DBLinkSlimDTO;
@@ -117,7 +118,7 @@ public class InterproRenameActionCreatorTest {
     private List<SecondaryTermLoadAction> proteinActions(List<ProteinDTO> existing) throws Exception {
         Map<String, RichSequenceAdapter> entries;
         try (BufferedReader reader = new BufferedReader(new StringReader(DAT))) {
-            entries = new UniProtLoadTask("", "", false, "", "").readUniProtEntries(reader);
+            entries = UniProtFilterTask.readAllZebrafishEntriesFromSourceIntoMapWithoutDatabase(reader);
         }
         SecondaryLoadContext context = new SecondaryLoadContext();
         context.setExistingProteinRecords(existing);

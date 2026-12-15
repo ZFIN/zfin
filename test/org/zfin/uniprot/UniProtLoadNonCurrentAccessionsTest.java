@@ -1,7 +1,10 @@
 package org.zfin.uniprot;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
 import org.junit.Test;
+import org.zfin.sequence.ForeignDB;
 import org.zfin.uniprot.adapter.RichSequenceAdapter;
 import org.zfin.uniprot.dto.UniProtLoadSummaryItemDTO;
 import org.zfin.uniprot.handlers.DeleteAccessionsHandler;
@@ -20,6 +23,19 @@ import static org.junit.Assert.*;
  * (not the whole pipeline, which calls NCBI).
  */
 public class UniProtLoadNonCurrentAccessionsTest {
+
+    // Building a report link looks up the foreign_db URL prefix. CI's unit job has no database, so supply the prefixes.
+    @BeforeClass
+    public static void supplyUrlPrefixesInsteadOfQueryingTheDatabase() {
+        UniProtLoadLink.putUrlPrefixForTests(ForeignDB.AvailableName.UNIPROTKB, "https://www.uniprot.org/uniprotkb/");
+        UniProtLoadLink.putUrlPrefixForTests(ForeignDB.AvailableName.REFSEQ, "https://www.ncbi.nlm.nih.gov/nuccore/");
+    }
+
+    @AfterClass
+    public static void clearTheUrlPrefixCache() {
+        UniProtLoadLink.clearUrlPrefixCacheForTests();
+    }
+
 
     private static final String DAT = """
             ID   CUR100_DANRE            Unreviewed;       100 AA.
@@ -103,10 +119,9 @@ public class UniProtLoadNonCurrentAccessionsTest {
     }
 
     private Set<UniProtLoadAction> run(String dat, UniProtLoadContext context) throws Exception {
-        UniProtLoadTask task = new UniProtLoadTask("", "", false, "", "");
         Map<String, RichSequenceAdapter> entries;
         try (BufferedReader reader = new BufferedReader(new StringReader(dat))) {
-            entries = task.readUniProtEntries(reader);
+            entries = UniProtFilterTask.readAllZebrafishEntriesFromSourceIntoMapWithoutDatabase(reader);
         }
         Set<UniProtLoadAction> actions = new TreeSet<>();
         new RemoveVersionHandler().handle(entries, actions, context);
@@ -123,10 +138,9 @@ public class UniProtLoadNonCurrentAccessionsTest {
 
     @Test
     public void parsedRecordsAreKeyedOnPrimaryAccessionsAndExposeSecondaries() throws Exception {
-        UniProtLoadTask task = new UniProtLoadTask("", "", false, "", "");
         Map<String, RichSequenceAdapter> entries;
         try (BufferedReader reader = new BufferedReader(new StringReader(DAT))) {
-            entries = task.readUniProtEntries(reader);
+            entries = UniProtFilterTask.readAllZebrafishEntriesFromSourceIntoMapWithoutDatabase(reader);
         }
         assertEquals(Set.of("CUR100", "CUR200", "CUR300", "CUR400", "CUR500"), entries.keySet());
         assertEquals(Set.of("OLDMERGED"), entries.get("CUR100").getSecondaryAccessions());
