@@ -97,7 +97,7 @@ final class EnsemblDatabase {
                 .setParameter("name", LOAD_NAME).uniqueResult();
         if (loads == null || loads == 0) {
             throw new IllegalStateException("There is no '" + LOAD_NAME + "' row in the load table: the migration "
-                    + "0110-ZFIN-10629-ensembl-load.sql has not run. Nothing was done.");
+                    + "0100-ZFIN-10629-ensembl-load.sql has not run. Nothing was done.");
         }
         List<Object[]> rows = HibernateUtil.currentSession().createNativeQuery("""
                 select lp_pub_zdb_id, lp_precedence from load_publication join load on lp_ld_id = ld_id
@@ -111,12 +111,12 @@ final class EnsemblDatabase {
         }
         if (managed.isEmpty()) {
             throw new IllegalStateException("The '" + LOAD_NAME + "' load has no managed publication in load_publication. "
-                    + "Add one row (lp_load_managed = true, lp_precedence = 1) for the publication new links are attributed to.");
+                    + "Migration 0101-ZFIN-10629-weekly-load-publication.sql adds one (lp_load_managed = true, lp_precedence = 1) for ZDB-PUB-261208-14; it skips that row when the publication is not in the database.");
         }
         if (!managed.contains(OLD_LOAD_PUBLICATION)) {
             throw new IllegalStateException("The '" + LOAD_NAME + "' load's managed publications " + managed + " do not include "
                     + OLD_LOAD_PUBLICATION + " (the old mapping load's publication); without it its links would not be owned. "
-                    + "The migration 0110-ZFIN-10629-ensembl-load.sql inserts that row.");
+                    + "The migration 0100-ZFIN-10629-ensembl-load.sql inserts that row.");
         }
         if (attribution == null) {
             throw new IllegalStateException("None of the '" + LOAD_NAME + "' load's managed publications has lp_precedence = 1; "

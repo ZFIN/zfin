@@ -7,11 +7,8 @@
 -- The "Ensembl" load owns the Ensembl(<assembly>) gene links that carry one of its managed publications
 -- (load_publication.lp_load_managed). ZDB-PUB-261020-6, the publication of the old mapping load (an existing production
 -- publication), is inserted here so the 41k links it attributed stay owned and removable. The publication new links and
--- transcripts are attributed to does not exist yet: it is a deploy step (see the PR description), one more row, managed,
--- with lp_precedence = 1. The load refuses to start without both.
---
---   insert into load_publication (lp_ld_id, lp_pub_zdb_id, lp_precedence, lp_matching_logic, lp_load_managed)
---   select ld_id, 'ZDB-PUB-...', 1, 'Ensembl gene links added by the weekly Ensembl load', true from load where ld_name = 'Ensembl';
+-- transcripts are attributed to (ZDB-PUB-261208-14, created by the curators; managed, lp_precedence = 1) is attached by
+-- 0101-ZFIN-10629-weekly-load-publication.sql. The load refuses to start without both.
 
 insert into load (ld_name, ld_description)
 select 'Ensembl',
