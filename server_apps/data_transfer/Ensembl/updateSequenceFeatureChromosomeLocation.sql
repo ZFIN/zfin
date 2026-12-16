@@ -323,8 +323,10 @@ and sfclg_location_source = 'EnsemblStartEndLoader';
 -- delete to feature locations, which are ZDB-ALT, NCCR and ENHANCER ids
 -- rather than any one prefix.
 -- A row is "the same" when all 13 non-id, non-date columns are equal, NULL equal to NULL, which is
--- how uq_sfclg_unique_location (NULLS NOT DISTINCT) sees it. md5 of the row text makes that a hash join;
--- the row text tells NULL and '' apart (§G writes '' as the subsource).
+-- how uq_sfclg_unique_location (NULLS NOT DISTINCT) sees it. The md5 of the row text is one text value per row,
+-- so the two checks below are anti joins on k (NOT EXISTS, which plans as a Hash Anti Join however large
+-- the set is; NOT IN would be a hashed subplan only while the set fits in work_mem). The row text tells
+-- NULL and '' apart (§G writes '' as the subsource). Neither k nor the md5 of a row can be NULL.
 alter table tmp_sfclg_desired add column k text;
 update tmp_sfclg_desired
    set k = md5(row(sfclg_chromosome, sfclg_data_zdb_id, sfclg_acc_num, sfclg_start, sfclg_end, sfclg_location_source,
@@ -349,10 +351,11 @@ begin
               and (s.sfclg_evidence_code is null or s.sfclg_chromosome in ('AB', 'U', '0')))
           or (s.sfclg_location_source = 'ZFIN'
               and s.sfclg_data_zdb_id in (select sfcl_feature_zdb_id from sequence_feature_chromosome_location)))
-     and md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start, s.sfclg_end,
-                 s.sfclg_location_source, s.sfclg_location_subsource, s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id,
-                 s.sfclg_assembly, s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text)
-         not in (select k from tmp_sfclg_desired);
+     and not exists (select 1 from tmp_sfclg_desired d
+                      where d.k = md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start,
+                                          s.sfclg_end, s.sfclg_location_source, s.sfclg_location_subsource,
+                                          s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id, s.sfclg_assembly,
+                                          s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text));
   get diagnostics n_deleted = row_count;
 
   insert into sequence_feature_chromosome_location_generated
@@ -364,11 +367,11 @@ begin
          d.sfclg_location_subsource, d.sfclg_fdb_db_id, d.sfclg_pub_zdb_id, d.sfclg_assembly, d.sfclg_gbrowse_track,
          d.sfclg_evidence_code, d.sfclg_strand
     from tmp_sfclg_desired d
-   where d.k not in (select md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start,
-                                     s.sfclg_end, s.sfclg_location_source, s.sfclg_location_subsource,
-                                     s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id, s.sfclg_assembly,
-                                     s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text)
-                       from sequence_feature_chromosome_location_generated s);
+   where not exists (select 1 from sequence_feature_chromosome_location_generated s
+                      where md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start,
+                                    s.sfclg_end, s.sfclg_location_source, s.sfclg_location_subsource,
+                                    s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id, s.sfclg_assembly,
+                                    s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text) = d.k);
   get diagnostics n_inserted = row_count;
 
   raise notice 'ZFIN-10368: sfclg refresh-gbrowse-tracks desired=% deleted=% inserted=%', n_desired, n_deleted, n_inserted;

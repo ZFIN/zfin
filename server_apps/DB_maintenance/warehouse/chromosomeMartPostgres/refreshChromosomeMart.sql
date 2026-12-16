@@ -13,6 +13,8 @@ update zdb_flag
 -- wanted are deleted, rows that are missing are inserted, the rest keep their id and date.
 -- The old insert did not name sfclg_assembly, sfclg_pub_zdb_id, sfclg_gbrowse_track or sfclg_strand, so the
 -- wanted rows carry the table's default assembly ('GRCz11') and NULL for the others; the comparison does too.
+-- The two checks are NOT EXISTS anti joins on k (the md5 of the row text): a Hash Anti Join however large the
+-- set is, where NOT IN is a hashed subplan only while the set fits in work_mem. k is never NULL.
 create temp table tmp_sfclg_mart_desired as
  select distinct sfclg_chromosome, sfclg_data_zdb_id, sfclg_acc_num, sfclg_start, sfclg_end,
         sfclg_location_source, sfclg_location_subsource, sfclg_fdb_db_id,
@@ -38,10 +40,11 @@ begin
 
   delete from sequence_feature_chromosome_location_generated s
    where trim(s.sfclg_location_source) in ('other map location','General Load')
-     and md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start, s.sfclg_end,
-                 s.sfclg_location_source, s.sfclg_location_subsource, s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id,
-                 s.sfclg_assembly, s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text)
-         not in (select k from tmp_sfclg_mart_desired);
+     and not exists (select 1 from tmp_sfclg_mart_desired d
+                      where d.k = md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start,
+                                          s.sfclg_end, s.sfclg_location_source, s.sfclg_location_subsource,
+                                          s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id, s.sfclg_assembly,
+                                          s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text));
   get diagnostics n_deleted = row_count;
 
   insert into sequence_feature_chromosome_location_generated
@@ -50,12 +53,12 @@ begin
   select d.sfclg_chromosome, d.sfclg_data_zdb_id, d.sfclg_acc_num, d.sfclg_start, d.sfclg_end,
          d.sfclg_location_source, d.sfclg_location_subsource, d.sfclg_fdb_db_id, d.sfclg_evidence_code
     from tmp_sfclg_mart_desired d
-   where d.k not in (select md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start,
-                                     s.sfclg_end, s.sfclg_location_source, s.sfclg_location_subsource,
-                                     s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id, s.sfclg_assembly,
-                                     s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text)
-                       from sequence_feature_chromosome_location_generated s
-                      where trim(s.sfclg_location_source) in ('other map location','General Load'));
+   where not exists (select 1 from sequence_feature_chromosome_location_generated s
+                      where trim(s.sfclg_location_source) in ('other map location','General Load')
+                        and md5(row(s.sfclg_chromosome, s.sfclg_data_zdb_id, s.sfclg_acc_num, s.sfclg_start,
+                                    s.sfclg_end, s.sfclg_location_source, s.sfclg_location_subsource,
+                                    s.sfclg_fdb_db_id, s.sfclg_pub_zdb_id, s.sfclg_assembly,
+                                    s.sfclg_gbrowse_track, s.sfclg_evidence_code, s.sfclg_strand)::text) = d.k);
   get diagnostics n_inserted = row_count;
 
   raise notice 'ZFIN-10368: sfclg chromosome-mart refresh desired=% deleted=% inserted=%', n_desired, n_deleted, n_inserted;
