@@ -169,7 +169,7 @@ common_properties:
   LOG_FILE_SIZE: "1"
   MOVE_BLAST_FILES_TO_DEVELOPMENT: "false"
   MUTANT_NAME: "zfin.org"
-  ENSEMBL_FROZEN_INPUT_DIR: "/research/zarchive/load_files/Ensembl-load-frozen/"
+  ENSEMBL_FROZEN_INPUT_DIR: "/research/zarchive/load_files/Ensembl/frozen/"
   NCBI_RELEASE_ARCHIVE_DIR: "/research/zarchive/load_files/NCBI-gene-load-archive/"
   NON_SECUREPORT: "2008"
   NON_SECURE_HTTP: "http://"
