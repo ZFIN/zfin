@@ -18,7 +18,6 @@ import org.zfin.datatransfer.ensembl.EnsemblReleaseTest;
 import org.zfin.datatransfer.ensembl.Z11Z12MappingTest;
 import org.zfin.datatransfer.ensembl.EnsemblOverviewTest;
 import org.zfin.datatransfer.ensembl.EnsemblReportBuilderTest;
-import org.zfin.datatransfer.ensembl.EnsemblResultWriterTest;
 import org.zfin.datatransfer.ensembl.ResumingHttpStreamTest;
 import org.zfin.datatransfer.ensembl.UniprotConflictRuleTest;
 import org.zfin.datatransfer.ensembl.EnsemblTranscriptDeletionTest;
@@ -141,7 +140,6 @@ import org.zfin.util.*;
         Z11Z12MappingTest.class,
         EnsemblOverviewTest.class,
         EnsemblReportBuilderTest.class,
-        EnsemblResultWriterTest.class,
         ResumingHttpStreamTest.class,
         UniprotConflictRuleTest.class,
         EnsemblTranscriptLoaderTest.class,

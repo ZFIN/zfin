@@ -6,6 +6,7 @@ import org.junit.Test;
 import org.zfin.report.Report;
 import org.zfin.report.ReportNode;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -83,9 +84,30 @@ public class EnsemblReportBuilderTest {
     }
 
     @Test
-    public void theGeneLinksGoToTheLoadResultPageAndTheReportSerializes() throws Exception {
+    public void byGeneHasOneRowPerResultOnEveryAssemblyAndKeepsGenelessEnsdargs() {
+        EnsemblLoadReport.AssemblyRun a = run("LOADED", "", row("LOADED_NEW", "ZDB-GENE-1", "ENSDARG1"));
+        a.byGene.add(new String[EnsemblByGene.COLUMNS.length]);
+        Arrays.fill(a.byGene.get(0), "");
+        a.byGene.get(0)[1] = "ZDB-GENE-1";
+        a.byGene.get(0)[3] = "ENSDARG1";
+        EnsemblLoadReport.AssemblyRun b = run("LOADED", "", row("LOADED_NEW", "ZDB-GENE-1", "ENSDARG2"));
+        String[] noGene = new String[EnsemblByGene.COLUMNS.length];
+        Arrays.fill(noGene, "");
+        noGene[3] = "ENSDARG9";
+        noGene[4] = "NO_NCBI_CANDIDATE";
+        b.byGene.add(noGene);
+        ReportNode node = EnsemblReportBuilder.byGeneNode(List.of(a, b));
+        assertEquals(2, node.getCount().intValue());
+        var rows = node.getTables().get(0).getRows();
+        assertEquals("ZDB-GENE-1", rows.get(0).get("gene"));
+        assertEquals("ENSDARG9", rows.get(1).get("ensdarg"));
+        assertEquals("NO_NCBI_CANDIDATE", rows.get(1).get("outcome"));
+    }
+
+    @Test
+    public void theGeneLinksGoToTheZfinGenePageAndTheReportSerializes() throws Exception {
         Report report = EnsemblReportBuilder.build(INFO, List.of(run("LOADED", "", row("LOADED_NEW", "ZDB-GENE-1", "ENSDARG1"))), null);
-        assertTrue(report.getDefinitions().getFields().get("gene").getHrefTemplate().endsWith("/action/marker/ensembl-match/{value}"));
+        assertTrue(report.getDefinitions().getFields().get("gene").getHrefTemplate().endsWith("/{value}"));
         JsonNode json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsBytes(report));
         assertEquals("_root", json.get("root").get("id").asText());
         assertTrue(new org.zfin.report.ReportWriter().render(report).contains("window.REPORT_DATA_GZ"));

@@ -328,7 +328,6 @@
         <mapping class="org.zfin.mutant.FishExperiment"/>
         <mapping class="org.zfin.mutant.GeneGenotypeExperiment"/>
         <mapping class="org.zfin.datatransfer.ncbi.NcbiGeneInfo"/>
-        <mapping class="org.zfin.datatransfer.ensembl.EnsemblLoadGeneResult"/>
 
         <!-- ZIRC line submission entities -->
         <mapping class="org.zfin.zirc.entity.LineSubmission"/>

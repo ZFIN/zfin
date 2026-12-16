@@ -20,7 +20,8 @@ final class EnsemblLoadReport {
     static final String CSV = "ensembl_load_report.csv";
     static final String SUMMARY = "ensembl_load_summary.txt";
     static final String HTML = "ensembl_load_report.html";
-    static final String PAGE_PATH = "/action/marker/ensembl-match/";
+    /** The ZFIN gene page. */
+    static final String PAGE_PATH = "/";
 
     /** One assembly's run. {@code status} is LOADED, DRY_RUN, ABORTED_CAP or SKIPPED. */
     static final class AssemblyRun {
@@ -31,7 +32,8 @@ final class EnsemblLoadReport {
         int ensemblTranscripts;
         Map<String, Integer> transcriptCounts = new TreeMap<>();
         int maxRemovals;
-        EnsemblResultWriter.Counts geneResults;
+        /** the "By gene" section's rows, see {@link EnsemblByGene} */
+        List<String[]> byGene = new ArrayList<>();
         /** transcripts the plan deletes (the transcript cap counts these) and the load-owned transcripts of the assembly */
         int transcriptDeletions;
         long ownedTranscripts;
@@ -205,9 +207,6 @@ final class EnsemblLoadReport {
                     .append(", load attribution removed ").append(run.counts.attributionRemoved()).append(", load attribution added to manual links ")
                     .append(run.counts.attributionAdded()).append(", assembly rows added ").append(run.counts.assemblyRowsAdded()).append('\n');
         }
-        if (run.geneResults != null) {
-            s.append("  ").append(run.geneResults).append('\n');
-        }
         if (!run.transcriptCounts.isEmpty()) {
             s.append("  Transcripts: ").append(run.transcriptCounts).append('\n');
         }
@@ -250,7 +249,7 @@ final class EnsemblLoadReport {
         List<EnsemblReportRow> all = new ArrayList<>();
         runs.forEach(r -> all.addAll(r.rows));
         try (Writer w = Files.newBufferedWriter(dir.resolve(CSV)); CSVPrinter p = new CSVPrinter(w, CSVFormat.DEFAULT)) {
-            p.printRecord("assembly", "section", "outcome", "zfin_gene", "symbol", "ensdarg", "ensdart", "detail", "per_gene_page");
+            p.printRecord("assembly", "section", "outcome", "zfin_gene", "symbol", "ensdarg", "ensdart", "detail", "zfin_gene_page");
             for (EnsemblReportRow r : all) {
                 p.printRecord(r.assembly(), r.section(), r.outcome(), r.zdbId(), r.symbol(), r.ensdarg(), r.ensdart(), r.detail(),
                         r.zdbId() == null || r.zdbId().isEmpty() || r.zdbId().contains(" ") ? "" : PAGE_PATH + r.zdbId());

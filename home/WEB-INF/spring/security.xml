@@ -121,7 +121,6 @@
         <security:intercept-url pattern="/action/login" access="permitAll"/>
         <security:intercept-url pattern="/action/audit-log/**" access="hasAuthority('root') or ${DISABLE_SECURITY}" requires-channel="https"/>
         <security:intercept-url pattern="/action/reno/**" access="hasAuthority('root') or ${DISABLE_SECURITY}"/>
-        <security:intercept-url pattern="/action/marker/ensembl-match/**" access="hasAuthority('root') or ${DISABLE_SECURITY}"/>
         <security:intercept-url pattern="/action/marker/transcript-add" access="hasAuthority('root') or ${DISABLE_SECURITY}"/>
         <security:intercept-url pattern="/action/marker/clone-add" access="hasAuthority('root') or ${DISABLE_SECURITY}"/>
         <security:intercept-url pattern="/action/marker/gene-add" access="hasAuthority('root') or ${DISABLE_SECURITY}"/>

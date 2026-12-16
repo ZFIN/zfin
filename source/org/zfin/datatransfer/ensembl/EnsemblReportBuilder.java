@@ -18,7 +18,7 @@ import java.util.*;
  */
 final class EnsemblReportBuilder {
 
-    private static final String SCHEMA_ROWS = "rows", SCHEMA_COUNT = "outcomeCount";
+    private static final String SCHEMA_ROWS = "rows", SCHEMA_COUNT = "outcomeCount", SCHEMA_BY_GENE = "byGene";
     private static final String CAT_ADDED = "ADDED", CAT_REMOVED = "REMOVED", CAT_NOT_LOADED = "NOT_LOADED", CAT_CHECK = "CHECK",
             CAT_ERROR = "ERROR", CAT_INFO = "INFO";
 
@@ -71,11 +71,38 @@ final class EnsemblReportBuilder {
             }
             root.addChild(node);
         }
+        root.addChild(byGeneNode(runs));
         // the inputs, last: what the evidence was and which frozen files were read
         root.addChild(new ReportNode().id("inputs").title("Inputs").categoryRef(CAT_INFO)
                 .body(Report.Body.text(EnsemblLoadReport.inputsText(info).strip()
                         + (info.unmappedBiotypes().isEmpty() ? "" : "\n\n" + EnsemblLoadReport.biotypeText(info).strip()))));
         return report;
+    }
+
+    /**
+     * "By gene": one table with a row per ENSDARG and ZFIN gene the run decided something about, on every assembly, with the
+     * evidence. Type a ZDB ID, symbol or ENSDARG in the filter box to see all of a gene's results; ENSDARGs with no gene are in it too.
+     */
+    static ReportNode byGeneNode(List<EnsemblLoadReport.AssemblyRun> runs) {
+        ReportTable t = new ReportTable().schemaRef(SCHEMA_BY_GENE).title("By gene");
+        int rows = 0;
+        for (EnsemblLoadReport.AssemblyRun run : runs) {
+            for (String[] r : run.byGene) {
+                Object[] cells = new Object[EnsemblByGene.COLUMNS.length * 2];
+                for (int i = 0; i < EnsemblByGene.COLUMNS.length; i++) {
+                    cells[2 * i] = EnsemblByGene.COLUMNS[i][0];
+                    cells[2 * i + 1] = r[i];
+                }
+                t.addRow(cells);
+                rows++;
+            }
+        }
+        return new ReportNode().id("by-gene").title("By gene").count(rows).categoryRef(CAT_INFO)
+                .body(Report.Body.text("What the run decided for each gene and ENSDARG, on every assembly, with the evidence behind it: the "
+                        + "NCBI Gene IDs, the Ensembl xref and UniProt state and the ZFIN genes they name, the Ensembl and ZFIN types, and the "
+                        + "gene's current link. Type a ZFIN ID, a symbol or an ENSDARG in the filter box. ENSDARGs with no gene "
+                        + "(NO_NCBI_CANDIDATE) are in the table, too. The gene links to its ZFIN page."))
+                .addTable(t);
     }
 
     /** Before and after, in the layout of the GAF report's totals (Before, After, Net change, % change) plus Added and Removed. */
@@ -159,7 +186,7 @@ final class EnsemblReportBuilder {
         };
     }
 
-    /** The load result page (root only), on this site's host when the properties know it. */
+    /** The ZFIN gene page, on this site's host when the properties know it. */
     static String pageUrlTemplate() {
         String host = "";
         try {
@@ -170,18 +197,27 @@ final class EnsemblReportBuilder {
         return host + EnsemblLoadReport.PAGE_PATH + "{value}";
     }
 
+    private static Report.TableSchema byGeneSchema() {
+        Report.TableSchema schema = new Report.TableSchema().description("One row per ENSDARG and ZFIN gene the load decided something about.");
+        for (String[] c : EnsemblByGene.COLUMNS) {
+            schema.addColumn(c[0].equals("gene") ? ReportTable.Column.of("gene", c[1], "gene") : ReportTable.Column.of(c[0], c[1]));
+        }
+        return schema;
+    }
+
     private static Report.Definitions definitions() {
         return new Report.Definitions()
-                .field("gene", Report.FieldDef.link("ZFIN gene (load result page)", pageUrlTemplate()))
+                .field("gene", Report.FieldDef.link("ZFIN gene", pageUrlTemplate()))
                 .field("count", Report.FieldDef.number("Count"))
                 .tableSchema(SCHEMA_ROWS, new Report.TableSchema()
-                        .description("One row per gene or transcript the load decided something about. The ZFIN gene links to its load result page "
-                                + "(curators only). Every row is also in ensembl_load_report.csv.")
+                        .description("One row per gene or transcript the load decided something about. The ZFIN gene links to its ZFIN page. "
+                                + "Every row is also in ensembl_load_report.csv.")
                         .addColumn(ReportTable.Column.of("gene", "ZFIN gene", "gene"))
                         .addColumn(ReportTable.Column.of("symbol", "Symbol"))
                         .addColumn(ReportTable.Column.of("ensdarg", "ENSDARG"))
                         .addColumn(ReportTable.Column.of("ensdart", "ENSDART"))
                         .addColumn(ReportTable.Column.of("detail", "Detail")))
+                .tableSchema(SCHEMA_BY_GENE, byGeneSchema())
                 .tableSchema(SCHEMA_COUNT, new Report.TableSchema()
                         .addColumn(ReportTable.Column.of("outcome", "Outcome"))
                         .addColumn(ReportTable.Column.of("count", "Count", "count")))

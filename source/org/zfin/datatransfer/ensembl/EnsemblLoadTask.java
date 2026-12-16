@@ -36,7 +36,7 @@ import java.util.zip.GZIPInputStream;
  * (1) download of {@code xref.tsv.gz} and {@code cdna.fa.bgz} of each assembly, checked against the folder's
  * {@code md5sum.txt}; (2) reading; (3, 4) the ZFIN side and the matcher ({@link EnsemblGeneMatcher}); (5) gene links
  * ({@link EnsemblGeneLoader}), stopped by the removal cap; (6) transcripts ({@link EnsemblTranscriptLoader}): the ones left on a gene that lost the ENSDARG are deleted first, stopped by the transcript deletion cap;
- * (7) the reports ({@link EnsemblLoadReport}) and {@code ensembl_load_gene_result}; (8) the record in
+ * (7) the reports ({@link EnsemblLoadReport}, with the per-gene section {@link EnsemblByGene}); (8) the record in
  * {@code load_file_log}. Each assembly is one transaction; {@code DRY_RUN} rolls it back.
  *
  * <p>Environment (the Jenkins job's parameters):
@@ -295,9 +295,9 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 run.rows.clear();
                 run.result = null;
                 run.input = null;
+                run.byGene.clear();
                 run.counts = null;
                 run.transcriptCounts.clear();
-                run.geneResults = null;
                 if (unmappedBefore != null) {
                     unmappedBiotypes.clear();
                     unmappedBiotypes.putAll(unmappedBefore);
@@ -394,8 +394,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         });
         EnsemblTranscriptLoader.load(assembly, pubs.attribution(), fasta, loaded, held, removedNotes, types, symbols, biotypeOverrides,
                 run.rows, run.transcriptCounts, unmappedBiotypes, plan);
-        run.geneResults = EnsemblResultWriter.write(assembly, input, result, xref);
-        log.info(run.assembly + ": " + run.geneResults);
+        run.byGene = EnsemblByGene.rows(run.assembly, input, result, xref);
         if (!dryRun) {
             record(assembly, check, xrefFile, run.assembly + " xref", check.release().xrefPath());
             record(assembly, check, cdnaFile, run.assembly + ", " + fasta.entries().size() + " transcripts", check.release().cdnaPath());

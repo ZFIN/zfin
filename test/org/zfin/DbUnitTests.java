@@ -11,7 +11,6 @@ import org.zfin.curation.repository.CurationRepositoryTest;
 import org.zfin.database.InformixUtilTest;
 import org.zfin.database.presentation.DatabaseServiceDbTest;
 import org.zfin.datatransfer.ensembl.EnsemblGeneLoaderDatabaseTest;
-import org.zfin.datatransfer.ensembl.EnsemblMatchControllerDatabaseTest;
 import org.zfin.datatransfer.go.GafParserUnitTest;
 import org.zfin.datatransfer.go.service.FpInferenceGafServiceTest;
 import org.zfin.datatransfer.go.service.GafServiceTest;
@@ -82,7 +81,6 @@ import org.zfin.sequence.reno.repository.SingleCandidateRepositoryTest;
     CurationRPCTest.class,
     DatabaseServiceDbTest.class,
     EnsemblGeneLoaderDatabaseTest.class,
-    EnsemblMatchControllerDatabaseTest.class,
     DeleteRuleTest.class,
     DevelopmentStageTest.class,
     DisplayGroupRepositoryTest.class,
