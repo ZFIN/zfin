@@ -8,7 +8,7 @@ import {
     rankWith,
 } from '@jsonforms/core';
 import { withJsonFormsControlProps } from '@jsonforms/react';
-import { viewConfigFrom, leafOf, commentsEnabled } from '../useViewConfig';
+import { viewConfigFrom, leafOf, commentsEnabled, fieldLabelId } from '../useViewConfig';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FieldHistory } from '../../components/FieldHistory';
 import { FieldComments } from '../../components/FieldComments';
@@ -46,7 +46,7 @@ function PublicationsListRenderer({
 }: ControlProps) {
     if (visible === false) {return null;}
     const fieldName = leafOf(path);
-    const labelId = `fr-label-${fieldName}`;
+    const labelId = fieldLabelId(config, fieldName);
     // Defensive: tolerate a non-array (e.g. a stale single-string value
     // pre-array migration) so the renderer never crashes mid-render.
     const items: string[] = Array.isArray(data)

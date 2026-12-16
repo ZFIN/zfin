@@ -8,7 +8,7 @@ import {
     rankWith,
 } from '@jsonforms/core';
 import { withJsonFormsControlProps } from '@jsonforms/react';
-import { viewConfigFrom, leafOf, commentsEnabled } from '../useViewConfig';
+import { viewConfigFrom, leafOf, commentsEnabled, fieldDomId, fieldLabelId } from '../useViewConfig';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FieldHistory } from '../../components/FieldHistory';
 import { FieldComments } from '../../components/FieldComments';
@@ -43,7 +43,7 @@ function CheckboxGroupRenderer({
     if (visible === false) {return null;}
 
     const fieldName = leafOf(path);
-    const labelId = `fr-label-${fieldName}`;
+    const labelId = fieldLabelId(config, fieldName);
     const opts = ((uischema as { options?: CheckboxGroupOptions } | undefined)?.options) ?? {};
     const values = opts.standardValues ?? [];
     const labels = opts.standardLabels ?? null;
@@ -105,7 +105,7 @@ function CheckboxGroupRenderer({
             <td>
                 <fieldset className='border-0 p-0 m-0' aria-labelledby={labelId}>
                     {values.map((v, i) => {
-                        const id = `fr-${fieldName}-${v}`;
+                        const id = `${fieldDomId(config, fieldName)}-${v}`;
                         return (
                             <div className='form-check' key={v}>
                                 <input

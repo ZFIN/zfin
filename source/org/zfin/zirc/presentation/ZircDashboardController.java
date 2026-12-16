@@ -109,7 +109,7 @@ public class ZircDashboardController {
         List<String> mutationInnerGroups = List.of(
                 "General", "Mutagenesis",
                 "Genes", "Variants", "Genotyping Assays", "Phenotypes",
-                "Lethality", "Publications");
+                "Publications");
         if (submission.getMutations() != null) {
             int i = 1;
             for (Mutation mut : submission.getMutations()) {
@@ -685,7 +685,7 @@ public class ZircDashboardController {
             "overview", "mutations", "linked-features", "background", "additional-info");
     private static final java.util.Set<String> MUTATION_SECTION_SLUGS = java.util.Set.of(
             "mutation", "overview", "genes", "variants",
-            "genotyping-assays", "phenotypes", "lethality", "publications");
+            "genotyping-assays", "phenotypes", "publications");
     private static final java.util.Map<String, String> SECTION_SLUG_TO_LABEL = java.util.Map.ofEntries(
             java.util.Map.entry("overview",          "Overview"),
             java.util.Map.entry("mutations",         "Mutations"),
@@ -696,7 +696,6 @@ public class ZircDashboardController {
             java.util.Map.entry("variants",          "Variants"),
             java.util.Map.entry("genotyping-assays", "Genotyping Assays"),
             java.util.Map.entry("phenotypes",        "Phenotypes"),
-            java.util.Map.entry("lethality",         "Lethality"),
             java.util.Map.entry("publications",      "Publications"));
     private static final java.util.regex.Pattern LSUB_REC_ID_PATTERN =
             java.util.regex.Pattern.compile("^ZDB-LINESUBMISSION-\\d{6}-\\d+$");

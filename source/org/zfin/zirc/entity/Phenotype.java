@@ -102,6 +102,41 @@ public class Phenotype implements Serializable {
     @Column(name = "p_background_comment")
     private String backgroundComment;
 
+    /*
+     * Lethality (ZFIN-10672), recorded per phenotype: a line can die at a
+     * different stage depending on the phenotype (zygotic vs maternal-zygotic).
+     * Moved here from Mutation. NULL means unanswered, as for backgroundDependent.
+     */
+    @Column(name = "p_homozygous_lethal")
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private Boolean homozygousLethal;
+
+    /**
+     * Set only alongside a NULL {@link #homozygousLethal} (DB CHECK constraint).
+     * Read and written through {@link #getHomozygousLethal()} / {@link #setHomozygousLethal}
+     * so the pair cannot drift apart.
+     */
+    @Column(name = "p_homozygous_lethal_unknown", nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private boolean homozygousLethalUnknown;
+
+    @Column(name = "p_lethality_stage_typical")
+    private String lethalityStageTypical;
+
+    @Column(name = "p_lethality_specific_timepoint")
+    private String lethalitySpecificTimepoint;
+
+    @Column(name = "p_lethality_window_start")
+    private String lethalityWindowStart;
+
+    @Column(name = "p_lethality_window_end")
+    private String lethalityWindowEnd;
+
+    @Column(name = "p_lethality_additional_info")
+    private String lethalityAdditionalInfo;
+
     /**
      * Uploaded phenotype images (ZFIN-10449). Mirrors the assay mapping:
      * cascade + orphanRemoval so deleting a phenotype takes its file rows with
@@ -123,5 +158,15 @@ public class Phenotype implements Serializable {
     public void setBackgroundDependent(YesNoUnknown answer) {
         this.backgroundDependent = answer == null ? null : answer.asBoolean();
         this.backgroundDependentUnknown = answer == YesNoUnknown.UNKNOWN;
+    }
+
+    /** Homozygous lethal: yes / no / unknown, or {@code null} when unanswered (ZFIN-10617, ZFIN-10672). */
+    public YesNoUnknown getHomozygousLethal() {
+        return YesNoUnknown.fromColumns(homozygousLethal, homozygousLethalUnknown);
+    }
+
+    public void setHomozygousLethal(YesNoUnknown answer) {
+        this.homozygousLethal = answer == null ? null : answer.asBoolean();
+        this.homozygousLethalUnknown = answer == YesNoUnknown.UNKNOWN;
     }
 }

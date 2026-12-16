@@ -36,7 +36,14 @@ public final class PhenotypeStatusComputer {
         SEGREGATION              ("segregation"),
         TYPE                     ("type"),
         BACKGROUND_DEPENDENT     ("backgroundDependent"),
-        BACKGROUND_COMMENT       ("backgroundComment");
+        BACKGROUND_COMMENT       ("backgroundComment"),
+        // Lethality (ZFIN-10672). All optional, like the rest of the form.
+        HOMOZYGOUS_LETHAL            ("homozygousLethal"),
+        LETHALITY_STAGE_TYPICAL      ("lethalityStageTypical"),
+        LETHALITY_SPECIFIC_TIMEPOINT ("lethalitySpecificTimepoint"),
+        LETHALITY_WINDOW_START       ("lethalityWindowStart"),
+        LETHALITY_WINDOW_END         ("lethalityWindowEnd"),
+        LETHALITY_ADDITIONAL_INFO    ("lethalityAdditionalInfo");
 
         private final String path;
 

@@ -16,7 +16,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
-import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
@@ -107,36 +106,6 @@ public class Mutation implements Serializable {
     @Column(name = "m_mutation_type")
     private String mutationType;
 
-    @Column(name = "m_homozygous_lethal")
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private Boolean homozygousLethal;
-
-    /**
-     * Set only alongside a NULL {@link #homozygousLethal} (DB CHECK constraint).
-     * Read and written through {@link #getHomozygousLethal()} / {@link #setHomozygousLethal}
-     * so the pair cannot drift apart.
-     */
-    @Column(name = "m_homozygous_lethal_unknown", nullable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private boolean homozygousLethalUnknown;
-
-    @Column(name = "m_lethality_stage_typical")
-    private String lethalityStageTypical;
-
-    @Column(name = "m_lethality_specific_timepoint")
-    private String lethalitySpecificTimepoint;
-
-    @Column(name = "m_lethality_window_start")
-    private String lethalityWindowStart;
-
-    @Column(name = "m_lethality_window_end")
-    private String lethalityWindowEnd;
-
-    @Column(name = "m_lethality_additional_info")
-    private String lethalityAdditionalInfo;
-
     @Column(name = "m_mutation_discoverer")
     private String mutationDiscoverer;
 
@@ -184,14 +153,4 @@ public class Mutation implements Serializable {
     @Column(name = "mp_publication", nullable = false)
     @OrderColumn(name = "mp_sort_order")
     private List<String> publications = new ArrayList<>();
-
-    /** Homozygous lethal: yes / no / unknown, or {@code null} when unanswered (ZFIN-10617). */
-    public YesNoUnknown getHomozygousLethal() {
-        return YesNoUnknown.fromColumns(homozygousLethal, homozygousLethalUnknown);
-    }
-
-    public void setHomozygousLethal(YesNoUnknown answer) {
-        this.homozygousLethal = answer == null ? null : answer.asBoolean();
-        this.homozygousLethalUnknown = answer == YesNoUnknown.UNKNOWN;
-    }
 }

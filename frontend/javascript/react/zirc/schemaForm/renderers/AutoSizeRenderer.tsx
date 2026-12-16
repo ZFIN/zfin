@@ -8,7 +8,7 @@ import {
     rankWith,
 } from '@jsonforms/core';
 import { useJsonForms, withJsonFormsControlProps } from '@jsonforms/react';
-import { viewConfigFrom, leafOf } from '../useViewConfig';
+import { viewConfigFrom, leafOf, fieldDomId, fieldLabelId } from '../useViewConfig';
 import { StatusBadge } from '../../components/StatusBadge';
 
 type AutoSizeOptions = {
@@ -50,8 +50,8 @@ function AutoSizeRenderer({ path, label, uischema, visible, config }: ControlPro
     const { sourceField, constantValue, suffix } = opts;
     const displayLabel = opts.label ?? label;
     const fieldName = leafOf(path);
-    const inputId = `fr-${fieldName}`;
-    const labelId = `fr-label-${fieldName}`;
+    const inputId = fieldDomId(config, fieldName);
+    const labelId = fieldLabelId(config, fieldName);
     const view = viewConfigFrom(config);
 
     const rootData = (ctx.core?.data ?? {}) as Record<string, unknown>;
