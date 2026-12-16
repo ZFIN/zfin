@@ -114,11 +114,11 @@ final class EnsemblReportBuilder {
                 .addColumn(ReportTable.Column.of("after", "# " + overview.afterLabel(), "count"))
                 .addColumn(ReportTable.Column.of("added", "Added", "count"))
                 .addColumn(ReportTable.Column.of("removed", "Removed", "count"))
-                .addColumn(ReportTable.Column.of("change", "Net change", "count"))
+                .addColumn(ReportTable.Column.of("change", "Net change"))
                 .addColumn(ReportTable.Column.of("percent", "% change"));
         for (EnsemblOverview.Row r : overview.rows()) {
-            t.addRow("label", r.label(), "before", r.before(), "after", r.after(), "added", r.added() == null ? "" : r.added(),
-                    "removed", r.removed() == null ? "" : r.removed(), "change", r.net(), "percent", r.percent());
+            t.addRow("label", r.label(), "before", r.before(), "after", r.after(), "added", r.added(),
+                    "removed", r.removed(), "change", r.netText(), "percent", r.percent());
         }
         return t;
     }

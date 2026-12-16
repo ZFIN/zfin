@@ -26,8 +26,12 @@ final class EnsemblOverview {
     record Slice(Set<String> links, Set<String> genes, Set<String> transcripts, Set<String> transcriptGenes) {
     }
 
-    /** One line of the table; {@code added} and {@code removed} are null where the metric is only a count. */
-    record Row(String label, long before, long after, Long added, Long removed) {
+    /** One line of the table. */
+    record Row(String label, long before, long after, long added, long removed) {
+        String netText() {
+            return String.format("%+d", net());
+        }
+
         long net() {
             return after - before;
         }
@@ -117,7 +121,16 @@ final class EnsemblOverview {
             b.add(pick.of(before.get(c)));
             a.add(pick.of(after.get(c)));
         });
-        return new Row(label, (all ? intersection(b) : union(b)).size(), (all ? intersection(a) : union(a)).size(), null, null);
+        return row(label, all ? intersection(b) : union(b), all ? intersection(a) : union(a));
+    }
+
+    private Row perAssembly(String label, String code, Pick pick) {
+        return row(label, pick.of(before.get(code)), pick.of(after.get(code)));
+    }
+
+    /** Added = in the after set only, removed = in the before set only, so net = added - removed on every row. */
+    private static Row row(String label, Set<String> b, Set<String> a) {
+        return new Row(label, b.size(), a.size(), a.stream().filter(x -> !b.contains(x)).count(), b.stream().filter(x -> !a.contains(x)).count());
     }
 
     List<Row> rows() {
@@ -126,36 +139,34 @@ final class EnsemblOverview {
         rows.add(count("Genes with an ENSDARG on any assembly", Slice::genes, false));
         rows.add(count("Genes with an ENSDARG on " + n, Slice::genes, true));
         for (String c : codes) {
-            rows.add(new Row("Genes with an ENSDARG on " + c, before.get(c).genes().size(), after.get(c).genes().size(), null, null));
+            rows.add(perAssembly("Genes with an ENSDARG on " + c, c, Slice::genes));
+        }
+        for (String c : codes) {
+            rows.add(perAssembly("Gene links on " + c, c, Slice::links));
         }
         rows.add(count("Genes with an ENSDART transcript, any assembly", Slice::transcriptGenes, false));
         for (String c : codes) {
-            rows.add(new Row("Genes with an ENSDART transcript on " + c, before.get(c).transcriptGenes().size(), after.get(c).transcriptGenes().size(), null, null));
+            rows.add(perAssembly("Genes with an ENSDART transcript on " + c, c, Slice::transcriptGenes));
         }
         rows.add(count("ENSDART transcripts, total (a transcript on two assemblies counts once)", Slice::transcripts, false));
         for (String c : codes) {
-            rows.add(new Row("ENSDART transcripts on " + c, before.get(c).transcripts().size(), after.get(c).transcripts().size(), null, null));
-        }
-        for (String c : codes) {
-            Set<String> b = before.get(c).links(), a = after.get(c).links();
-            rows.add(new Row("Gene links on " + c + " (Ensembl(GRCz...) links; one gene can have several)", b.size(), a.size(),
-                    a.stream().filter(x -> !b.contains(x)).count(), b.stream().filter(x -> !a.contains(x)).count()));
+            rows.add(perAssembly("ENSDART transcripts on " + c, c, Slice::transcripts));
         }
         return rows;
     }
 
-    /** The link rows whose net change is not added minus removed (it cannot happen unless the counts are wrong). */
+    /** The rows whose net change is not added minus removed (it cannot happen unless the counts are wrong). */
     List<String> inconsistencies() {
         List<String> bad = new ArrayList<>();
         for (Row r : rows()) {
-            if (r.added() != null && r.net() != r.added() - r.removed()) {
+            if (r.net() != r.added() - r.removed()) {
                 bad.add(r.label() + ": net " + r.net() + " but added " + r.added() + " - removed " + r.removed());
             }
         }
         return bad;
     }
 
-    static final String NOTE = "GRCz11 links are not this load's and are not counted. Transcripts: every transcript with an ENSDART link tied to "
+    static final String NOTE = "Gene links are the Ensembl(GRCz...) links of the assembly; one gene can have several. GRCz11 links are not this load's and are not counted. Transcripts: every transcript with an ENSDART link tied to "
             + "the assembly, whoever owns it. Counted in the database before and after the run.";
 
     String afterLabel() {
@@ -165,10 +176,10 @@ final class EnsemblOverview {
     String text() {
         StringBuilder s = new StringBuilder();
         s.append("Overview").append(projected ? " (dry run: \"After\" is the projected state, nothing was written)" : "").append('\n');
-        s.append(String.format("  %-86s %9s %9s %8s %8s %8s %9s%n", "", "Before", projected ? "Projected" : "After", "Added", "Removed", "Net", "%"));
+        s.append(String.format("  %-70s %9s %9s %8s %8s %8s %9s%n", "", "Before", projected ? "Projected" : "After", "Added", "Removed", "Net", "%"));
         for (Row r : rows()) {
-            s.append(String.format("  %-86s %9d %9d %8s %8s %+8d %9s%n", r.label(), r.before(), r.after(),
-                    r.added() == null ? "" : r.added(), r.removed() == null ? "" : r.removed(), r.net(), r.percent()));
+            s.append(String.format("  %-70s %9d %9d %8s %8s %+8d %9s%n", r.label(), r.before(), r.after(),
+                    r.added(), r.removed(), r.net(), r.percent()));
         }
         s.append("  ").append(NOTE).append('\n');
         inconsistencies().forEach(i -> s.append("  *** COUNT MISMATCH: ").append(i).append('\n'));

@@ -45,12 +45,22 @@ public class EnsemblOverviewTest {
     public void linkRowsCarryAddedAndRemovedFromTheSetsAndNetIsTheirDifference() {
         var o = overview(false);
         var links = row(o, "Gene links on z12ab");
-        assertEquals(Long.valueOf(1), links.added());
-        assertEquals(Long.valueOf(1), links.removed());
+        assertEquals(1, links.added());
+        assertEquals(1, links.removed());
         assertEquals(0, links.net());
-        assertNull(row(o, "Genes with an ENSDARG on z12ab").added());
+        assertEquals(1, row(o, "Genes with an ENSDARG on z12ab").added());      // g3
+        assertEquals(1, row(o, "Genes with an ENSDARG on z12ab").removed());    // g2
+        assertEquals(1, row(o, "ENSDART transcripts, total").added());          // t3
+        assertEquals(1, row(o, "ENSDART transcripts, total").removed());        // t2
         assertTrue(o.inconsistencies().isEmpty());
-        assertEquals(Long.valueOf(0), row(o, "Gene links on z12tu").added());
+        for (var r : o.rows()) {
+            assertEquals(r.label(), r.net(), r.added() - r.removed());           // net = added - removed on every row
+        }
+        assertEquals(0, row(o, "Gene links on z12tu").added());
+        assertEquals("+1", new EnsemblOverview.Row("x", 2, 3, 1, 0).netText());
+        // the gene links come before the transcript rows
+        var labels = o.rows().stream().map(EnsemblOverview.Row::label).toList();
+        assertTrue(labels.indexOf("Gene links on z12tu") < labels.indexOf("ENSDART transcripts, total (a transcript on two assemblies counts once)"));
     }
 
     @Test
@@ -63,9 +73,9 @@ public class EnsemblOverviewTest {
 
     @Test
     public void thePercentIsOfBeforeAndBlankWhenBothAreZero() {
-        assertEquals("+50.00%", new EnsemblOverview.Row("x", 2, 3, null, null).percent());
-        assertEquals("", new EnsemblOverview.Row("x", 0, 0, null, null).percent());
-        assertEquals("n/a", new EnsemblOverview.Row("x", 0, 5, null, null).percent());
+        assertEquals("+50.00%", new EnsemblOverview.Row("x", 2, 3, 0, 0).percent());
+        assertEquals("", new EnsemblOverview.Row("x", 0, 0, 0, 0).percent());
+        assertEquals("n/a", new EnsemblOverview.Row("x", 0, 5, 0, 0).percent());
     }
 
     @Test
