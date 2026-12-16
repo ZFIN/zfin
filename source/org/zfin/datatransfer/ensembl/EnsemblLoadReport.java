@@ -91,7 +91,7 @@ final class EnsemblLoadReport {
         for (BridgeConflict b : r.bridgeConflicts()) {
             run.rows.add(new EnsemblReportRow(a, "gene", "Z11_BRIDGE_CONFLICT", b.zdbId(), sym.getOrDefault(b.zdbId(), ""), b.row().target(a),
                     "", "z11 " + b.z11Ensdarg() + " conflict " + b.row().conflict() + "; ZFIN db genes " + b.row().conflictZfinDbGenes()
-                    + "; NCBI genes " + b.row().conflictNcbiGenes() + "; xref mismatch genes " + b.row().xrefMismatchGenes()));
+                    + "; NCBI history genes " + b.row().conflictNcbiGenes()));
         }
     }
 
@@ -265,7 +265,7 @@ final class EnsemblLoadReport {
         String outcome = key.substring(key.indexOf(' ') + 1);
         return switch (outcome) {
             case "LOADED_NEW" -> "New link: NCBI, Ensembl's xref and UniProt agree or are silent, types fit.";
-            case "LOADED_Z11_BRIDGE" -> "New link for a gene with no NCBI Gene ID, through the GRCz11 ENSDARG and the frozen z11 to z12 mapping.";
+            case "LOADED_Z11_BRIDGE" -> "New link for a gene with no NCBI Gene ID, through the GRCz11 ENSDARG and the z11 to z12 mapping (built from the frozen NCBI history and ZFIN's links).";
             case "ALREADY_LOADED", "KEPT_Z11_BRIDGE" -> "Existing link the load owns that is still supported.";
             case "MANUAL_LINK_CONFIRMED" -> "Manually added link that everything confirms; the load's attribution is added (summary count only). Its transcripts load under the gene, as for every manually attributed link.";
             case "MANUAL_LINK_DISAGREES" -> "Manually added link that NCBI or the xref disagrees with. It stays and its transcripts load (every manually attributed link keeps its transcripts, whatever the evidence). Check it.";

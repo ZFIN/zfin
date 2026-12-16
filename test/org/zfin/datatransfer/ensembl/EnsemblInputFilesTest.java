@@ -129,38 +129,13 @@ public class EnsemblInputFilesTest {
         assertThrows(IllegalArgumentException.class, () -> FrozenNcbiEnsemblHistory.read(p, "z12tu"));
     }
 
-    // ---------------------------------------------------------------- z11 to z12 mapping
-
-    private static final String MAPPING = "z11,z12tu,z12ab,zdb_id,ncbi_gene_id,uniprot_id,is_match_to_xref,mapping_methods,z11_source,conflict,conflict_zfin_db_genes,conflict_ncbi_genes,xref_mismatch_genes\n"
-            + "ENSDARGZ1,ENSDARGTU1,ENSDARGAB1,ZDB-GENE-1,1,P1,match,m,both,,,,\n"
-            + "ENSDARGZ2,ENSDARGTU2,,ZDB-GENE-2,2,,match,m,both,,,,\n"
-            + "ENSDARGZ3,ENSDARGTU3,ENSDARGAB3,ZDB-GENE-3,3,,mismatch,m,both,gene_mismatch,ZDB-GENE-3(a),\"ZDB-GENE-3(a)|ZDB-GENE-4(b)\",x\n"
-            + "ENSDARGZ4,,ENSDARGAB4,ZDB-GENE-4,4,,match,m,ncbi,,,,\n";
-
     @Test
-    public void mappingGivesEvidenceFromRowsWithoutConflictAndKeepsTheOthersForTheReport() throws IOException {
-        Z11Z12Mapping m = Z11Z12Mapping.read(write("map.csv", MAPPING, false));
-        assertEquals(4, m.rows().size());
-        Map<String, Set<String>> tu = m.evidence("z12tu");
-        assertEquals(Set.of("ENSDARGTU1"), tu.get("ENSDARGZ1"));
-        assertEquals(Set.of("ENSDARGTU2"), tu.get("ENSDARGZ2"));
-        assertFalse(tu.containsKey("ENSDARGZ3"));                        // conflict row: not evidence
-        assertFalse(tu.containsKey("ENSDARGZ4"));                        // no z12tu value
-        Map<String, Set<String>> ab = m.evidence("z12ab");
-        assertEquals(Set.of("ENSDARGAB4"), ab.get("ENSDARGZ4"));
-        assertFalse(ab.containsKey("ENSDARGZ2"));
-        assertTrue(m.evidence("z13ab").isEmpty());
-        Map<String, List<Z11Z12Mapping.Row>> conflicts = m.conflicts("z12ab");
-        assertEquals(1, conflicts.size());
-        Z11Z12Mapping.Row c = conflicts.get("ENSDARGZ3").get(0);
-        assertEquals("gene_mismatch", c.conflict());
-        assertEquals("ZDB-GENE-3(a)|ZDB-GENE-4(b)", c.conflictNcbiGenes());     // quoted cell parsed
-        assertTrue(m.conflicts("z13ab").isEmpty());
-    }
-
-    @Test
-    public void mappingNeedsItsColumns() throws IOException {
-        Path p = write("bad.csv", "z11,z12tu\nA,B\n", false);
-        assertThrows(IllegalArgumentException.class, () -> Z11Z12Mapping.read(p));
+    public void frozenHistoryRowsForTheMappingCarryGeneZfinEnsdargAndAssembly() throws IOException {
+        for (boolean gz : new boolean[]{false, true}) {
+            var rows = FrozenNcbiEnsemblHistory.readRows(write("rows" + gz, HISTORY + "build56_2026-09-04\t7\tg\t\tENSDARG7.2\tz11\n", gz));
+            assertEquals(8, rows.size());
+            assertEquals(new Z11Z12Mapping.HistoryRow("4", "ZDB-GENE-4", "ENSDARG4", "z11"), rows.get(4));
+            assertEquals(new Z11Z12Mapping.HistoryRow("7", "", "ENSDARG7", "z11"), rows.get(7));   // no ZFIN gene; version stripped
+        }
     }
 }

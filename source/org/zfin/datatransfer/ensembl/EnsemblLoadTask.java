@@ -49,10 +49,10 @@ import java.util.zip.GZIPInputStream;
  *   {@code ON_NEW_RELEASE} does nothing unless an assembly has a release not yet processed.</li>
  *   <li>{@code ASSEMBLY}: optional, one assembly (GRCz12ab or z12ab).</li>
  *   <li>{@code BIOTYPE_OVERRIDES}: optional, {@code biotype=ZFIN type,...} for transcript biotypes without a type.</li>
- *   <li>The frozen NCBI history and the z11 to z12 mapping are read from the property
- *   {@code ENSEMBL_FROZEN_INPUT_DIR} (like {@code NCBI_RELEASE_ARCHIVE_DIR}; the environment variable of the same name
- *   overrides it). A developer copies the two files there by hand; the job fails at startup unless both exist with the
- *   expected md5 ({@link #HISTORY_MD5}, {@link #MAPPING_MD5}).</li>
+ *   <li>The frozen NCBI history is read from the property {@code ENSEMBL_FROZEN_INPUT_DIR} (like
+ *   {@code NCBI_RELEASE_ARCHIVE_DIR}; the environment variable of the same name overrides it). A developer copies the file
+ *   there by hand; the job fails at startup unless it exists with the expected md5 ({@link #HISTORY_MD5}). The z11 to z12
+ *   mapping is built from it and ZFIN's own links when the run starts ({@link Z11Z12Mapping}).</li>
  *   <li>{@code DOWNLOAD_DIR}: where Ensembl's files are kept between runs.</li>
  *   <li>{@code ENSEMBL_BASE_URL}: optional; fetch Ensembl's files (species.json, md5sum.txt, the cDNA FASTA and the xref
  *   file) from here instead of {@value EnsemblSpeciesManifest#BASE_URL}, keeping the rest of the path, e.g.
@@ -69,9 +69,6 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
     public static final String GENE2ENSEMBL_URL = "https://ftp.ncbi.nlm.nih.gov/gene/DATA/gene2ensembl.gz";
     static final String HISTORY_FILE = "ncbi-ensembl-xref-history.tsv.gz";
     static final String HISTORY_MD5 = "a8080a8f53a0ea3e9cde26b53b116a2d";
-    static final String HISTORY_SOURCES = "ncbi-ensembl-xref-history.sources.tsv";
-    static final String MAPPING_FILE = "z11_z12_mapping_v3.csv.gz";
-    static final String MAPPING_MD5 = "f9dde15fd6d976fbf8108e46137b5efa";
 
     enum RunMode {EVERY_RUN, ON_NEW_RELEASE}
 
@@ -169,6 +166,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         EnsemblDatabase.Publications[] pubs = new EnsemblDatabase.Publications[1];
         Map<String, String> lastLoaded = new TreeMap<>();
         Map<String, EnsemblOverview.Slice> overviewBefore = new TreeMap<>(), overviewProjected = new TreeMap<>();
+        Z11Z12Mapping[] mappingHolder = new Z11Z12Mapping[1];
         try {
             for (EnsemblDatabase.AssemblyInfo a : EnsemblDatabase.trackedAssemblies()) {
                 if (assemblyFilter.isEmpty() || assemblyFilter.equals(a.name()) || assemblyFilter.equals(a.code())) {
@@ -176,6 +174,10 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 }
             }
             pubs[0] = EnsemblDatabase.publications();
+            // the z11 bridge, from the frozen history and ZFIN's links as they are before this run changes anything
+            List<Map<String, Set<String>>> zfinLinks = EnsemblDatabase.zfinLinksForMapping();
+            mappingHolder[0] = Z11Z12Mapping.build(FrozenNcbiEnsemblHistory.readRows(frozenFile(HISTORY_FILE)), zfinLinks.get(0), zfinLinks.get(1));
+            log.info("z11 to z12 mapping built: " + mappingHolder[0].rows().size() + " rows");
             for (EnsemblDatabase.AssemblyInfo a : tracked) {
                 overviewBefore.put(a.code(), EnsemblOverview.snapshot(session, a));
             }
@@ -217,7 +219,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
 
         NcbiEnsemblEvidence g2e = null;
         NcbiEnsemblEvidence frozen = null;
-        Z11Z12Mapping mapping = null;
+        Z11Z12Mapping mapping = mappingHolder[0];
         List<String> frozenLines = new ArrayList<>();
         for (AssemblyCheck c : check.checks()) {
             AssemblyRun run = new AssemblyRun();
@@ -258,8 +260,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                     }
                     evidence = g2e;
                 }
-                if (mapping == null) {
-                    mapping = Z11Z12Mapping.read(frozenFile(MAPPING_FILE));
+                if (frozenLines.isEmpty()) {
                     frozenLines.addAll(frozenInputLines());
                 }
                 final Z11Z12Mapping theMapping = mapping;
@@ -592,9 +593,9 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         return frozenDir.resolve(name);
     }
 
-    /** Both frozen files must be in place with the expected md5; no skipping and no fallback. */
+    /** The frozen file must be in place with the expected md5; no skipping and no fallback. */
     void checkFrozenInputs() throws IOException {
-        for (String[] f : new String[][]{{HISTORY_FILE, HISTORY_MD5}, {MAPPING_FILE, MAPPING_MD5}}) {
+        for (String[] f : new String[][]{{HISTORY_FILE, HISTORY_MD5}}) {
             Path p = frozenFile(f[0]);
             if (!Files.isRegularFile(p)) {
                 throw new IllegalStateException("Frozen input missing: expected " + p + " (uncompressed md5 " + f[1]
@@ -607,20 +608,10 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         }
     }
 
-    /** The frozen inputs' md5s, and the sources file (Jenkins job, build and md5 of each NCBI snapshot) for the report header. */
+    /** The frozen input's md5 and size, for the report. */
     private List<String> frozenInputLines() throws IOException {
-        List<String> lines = new ArrayList<>();
-        for (Path p : List.of(frozenFile(HISTORY_FILE), frozenFile(MAPPING_FILE))) {
-            lines.add(p.getFileName() + " uncompressed md5 " + contentMd5(p) + " (" + Files.size(p) + " bytes)");
-        }
-        Path sources = frozenDir.resolve(HISTORY_SOURCES);
-        if (Files.isRegularFile(sources)) {
-            lines.add(HISTORY_SOURCES + " (md5 " + md5(sources) + "):");
-            Files.readAllLines(sources).forEach(l -> lines.add("    " + l.replace('\t', ' ')));
-        } else {
-            lines.add(HISTORY_SOURCES + " is not in the frozen input directory");
-        }
-        return lines;
+        Path p = frozenFile(HISTORY_FILE);
+        return List.of(p.getFileName() + " uncompressed md5 " + contentMd5(p) + " (" + Files.size(p) + " bytes)");
     }
 
     /** md5 of the decompressed content (the gzip header's timestamp and name do not matter): like {@code zcat f | md5sum}. */

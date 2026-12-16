@@ -177,6 +177,17 @@ final class EnsemblDatabase {
                 pubs.managed());
     }
 
+    /**
+     * What the z11 to z12 mapping needs from ZFIN, read once before the run changes anything: [gene to its GRCz11 ENSDARGs,
+     * gene to its NCBI Gene IDs]. (The load only writes GRCz12 and GRCz13 links, so these never change during a run.)
+     */
+    static List<Map<String, Set<String>>> zfinLinksForMapping() {
+        ReferenceDatabase ncbiDatabase = exactlyOne("Zebrafish NCBI Gene reference database", () -> summaryPageDatabase("Gene"));
+        ReferenceDatabase z11Database = exactlyOne("Zebrafish Ensembl(GRCz11) reference database", () -> summaryPageDatabase("Ensembl(GRCz11)"));
+        return List.of(new TreeMap<>(getSequenceRepository().getAccessionsByLinkedRecordId(z11Database)),
+                new TreeMap<>(getSequenceRepository().getAccessionsByLinkedRecordId(ncbiDatabase)));
+    }
+
     /** One existing Ensembl link of the assembly and its db_link ZDB ID. */
     record ExistingLinkRow(ExistingLink link, String dblinkId) {
     }

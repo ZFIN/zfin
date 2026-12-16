@@ -572,7 +572,7 @@ public class EnsemblGeneMatcherTest {
 
     @Test
     public void mappingRowsWithAConflictAreReportedForGenesWithNoNcbiId() {
-        Z11Z12Mapping.Row row = new Z11Z12Mapping.Row("Z11-1", "", "ENSDARG1", "gene_mismatch", "a", "b", "c");
+        Z11Z12Mapping.Row row = new Z11Z12Mapping.Row("Z11-1", "", "ENSDARG1", "gene_mismatch", "a", "b");
         Fixture f = new Fixture().gene("ZDB-GENE-1", "GENE").gene("ZDB-GENE-2", "GENE");
         f.zfinZ11.put("ZDB-GENE-1", new TreeSet<>(Set.of("Z11-1")));
         f.zfinZ11.put("ZDB-GENE-2", new TreeSet<>(Set.of("Z11-1")));
