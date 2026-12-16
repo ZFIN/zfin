@@ -25,15 +25,22 @@ final class EnsemblReportBuilder {
     private EnsemblReportBuilder() {
     }
 
-    static Report build(EnsemblLoadReport.RunInfo info, List<EnsemblLoadReport.AssemblyRun> runs, String summary) {
+    static Report build(EnsemblLoadReport.RunInfo info, List<EnsemblLoadReport.AssemblyRun> runs, EnsemblOverview overview) {
         Report report = new Report()
                 .meta(new Report.Meta().title("Ensembl load report" + (info.dryRun() ? " (dry run)" : ""))
                         .createdAt(System.currentTimeMillis()).schemaVersion("1"))
                 .definitions(definitions());
-        String[] sections = splitSummary(summary);
+        // the front page: the header, the overview and what needs attention, then the release check
+        String header = EnsemblLoadReport.headerText(info, runs);
         ReportNode root = new ReportNode().id("_root").title("Ensembl load")
-                .body(Report.Body.text((info.dryRun() ? "DRY RUN: nothing was written.\n" : "") + sections[0].substring(sections[0].indexOf('\n') + 1).strip()));
+                .body(Report.Body.text((info.dryRun() ? "DRY RUN: nothing was written.\n" : "")
+                        + header.substring(header.indexOf('\n') + 1).strip() + "\n\n" + EnsemblLoadReport.releaseText(info).strip()));
         report.root(root);
+        if (overview != null) {
+            root.addTable(overviewTable(overview));
+            overview.inconsistencies().forEach(i -> root.addTable(new ReportTable().title("COUNT MISMATCH").description(i)));
+        }
+        root.addTable(attentionTable(runs));
 
         List<EnsemblLoadReport.RunAssemblyAbort> aborts = EnsemblLoadReport.aborts(runs);
         List<EnsemblLoadReport.AssemblyRun> skipped = runs.stream().filter(r -> r.status.equals("SKIPPED") || r.status.equals("FAILED")).toList();
@@ -45,13 +52,11 @@ final class EnsemblReportBuilder {
             problems.body(Report.Body.text(text.toString().strip()));
             root.addChild(problems);
         }
-        int index = 0;
         for (EnsemblLoadReport.AssemblyRun run : runs) {
             String assembly = run.assembly;
             ReportNode node = new ReportNode().id("asm-" + assembly).title(assembly + " (release " + run.release + "): " + run.status)
                     .categoryRef(run.status.equals("LOADED") || run.status.equals("DRY_RUN") ? CAT_INFO : CAT_ERROR)
-                    .body(Report.Body.text(index + 1 < sections.length ? sections[index + 1].strip() : run.note));
-            index++;
+                    .body(Report.Body.text(EnsemblLoadReport.assemblyText(run).strip()));
             Map<String, List<EnsemblReportRow>> byOutcome = new TreeMap<>();
             for (EnsemblReportRow r : run.rows) {
                 byOutcome.computeIfAbsent(r.section() + " " + r.outcome(), k -> new ArrayList<>()).add(r);
@@ -66,13 +71,61 @@ final class EnsemblReportBuilder {
             }
             root.addChild(node);
         }
+        // the inputs, last: what the evidence was and which frozen files were read
+        root.addChild(new ReportNode().id("inputs").title("Inputs").categoryRef(CAT_INFO)
+                .body(Report.Body.text(EnsemblLoadReport.inputsText(info).strip()
+                        + (info.unmappedBiotypes().isEmpty() ? "" : "\n\n" + EnsemblLoadReport.biotypeText(info).strip()))));
         return report;
     }
 
-    /** The report's text, cut at its "== assembly" lines: [header, first assembly, second assembly, ...]. */
-    static String[] splitSummary(String summary) {
-        return summary.split("\n== ", -1);
+    /** Before and after, in the layout of the GAF report's totals (Before, After, Net change, % change) plus Added and Removed. */
+    static ReportTable overviewTable(EnsemblOverview overview) {
+        ReportTable t = new ReportTable().title("Overview" + (overview.projected() ? " (dry run: After is the projected state)" : ""))
+                .description(EnsemblOverview.NOTE)
+                .addColumn(ReportTable.Column.of("label", "Metric"))
+                .addColumn(ReportTable.Column.of("before", "# Before", "count"))
+                .addColumn(ReportTable.Column.of("after", "# " + overview.afterLabel(), "count"))
+                .addColumn(ReportTable.Column.of("added", "Added", "count"))
+                .addColumn(ReportTable.Column.of("removed", "Removed", "count"))
+                .addColumn(ReportTable.Column.of("change", "Net change", "count"))
+                .addColumn(ReportTable.Column.of("percent", "% change"));
+        for (EnsemblOverview.Row r : overview.rows()) {
+            t.addRow("label", r.label(), "before", r.before(), "after", r.after(), "added", r.added() == null ? "" : r.added(),
+                    "removed", r.removed() == null ? "" : r.removed(), "change", r.net(), "percent", r.percent());
+        }
+        return t;
     }
+
+    /** Per assembly: candidates not loaded, manual links that disagree, removals against the cap. */
+    static ReportTable attentionTable(List<EnsemblLoadReport.AssemblyRun> runs) {
+        ReportTable t = new ReportTable().title("Needs attention")
+                .description("Per assembly: gene candidates the load did not load, manually added links that NCBI or the xref disagrees with, "
+                        + "and the links the run removes as a share of the links the load owns, against the cap (MAX_REMOVALS). "
+                        + "Open the assembly in the tree for the rows.")
+                .addColumn(ReportTable.Column.of("assembly", "Assembly"))
+                .addColumn(ReportTable.Column.of("status", "Status"))
+                .addColumn(ReportTable.Column.of("notLoaded", "Candidates not loaded", "count"))
+                .addColumn(ReportTable.Column.of("disagree", "Manual links that disagree", "count"))
+                .addColumn(ReportTable.Column.of("removals", "Link removals", "count"))
+                .addColumn(ReportTable.Column.of("removalPercent", "Removals of owned links (cap)"));
+        for (EnsemblLoadReport.AssemblyRun run : runs) {
+            if (run.result == null) {
+                t.addRow("assembly", run.assembly, "status", run.status, "notLoaded", "", "disagree", "", "removals", "", "removalPercent", "");
+                continue;
+            }
+            long notLoaded = run.result.pairs().stream().filter(p -> NOT_LOADED.contains(p.outcome())).count();
+            long disagree = run.result.links().stream().filter(l -> l.outcome() == EnsemblGeneMatcher.LinkOutcome.MANUAL_LINK_DISAGREES).count();
+            t.addRow("assembly", run.assembly, "status", run.status, "notLoaded", notLoaded, "disagree", disagree,
+                    "removals", run.result.removals().size(),
+                    "removalPercent", String.format("%.2f%% of %d (cap %d%%)", run.result.removalPercent(), run.result.ownedLinks(), run.maxRemovals));
+        }
+        return t;
+    }
+
+    private static final Set<EnsemblGeneMatcher.PairOutcome> NOT_LOADED = EnumSet.of(EnsemblGeneMatcher.PairOutcome.ONE_TO_N,
+            EnsemblGeneMatcher.PairOutcome.N_TO_ONE, EnsemblGeneMatcher.PairOutcome.N_TO_M, EnsemblGeneMatcher.PairOutcome.XREF_CONFLICT,
+            EnsemblGeneMatcher.PairOutcome.UNIPROT_CONFLICT, EnsemblGeneMatcher.PairOutcome.TYPE_MISMATCH,
+            EnsemblGeneMatcher.PairOutcome.UNMAPPED_GENE_BIOTYPE, EnsemblGeneMatcher.PairOutcome.BLOCKED_BY_MANUAL_LINK);
 
     private static ReportNode outcomeNode(String assembly, String key, List<EnsemblReportRow> rows) {
         String outcome = key.substring(key.indexOf(' ') + 1);

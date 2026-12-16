@@ -168,6 +168,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         List<EnsemblDatabase.AssemblyInfo> tracked = new ArrayList<>();
         EnsemblDatabase.Publications[] pubs = new EnsemblDatabase.Publications[1];
         Map<String, String> lastLoaded = new TreeMap<>();
+        Map<String, EnsemblOverview.Slice> overviewBefore = new TreeMap<>(), overviewProjected = new TreeMap<>();
         try {
             for (EnsemblDatabase.AssemblyInfo a : EnsemblDatabase.trackedAssemblies()) {
                 if (assemblyFilter.isEmpty() || assemblyFilter.equals(a.name()) || assemblyFilter.equals(a.code())) {
@@ -175,6 +176,9 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 }
             }
             pubs[0] = EnsemblDatabase.publications();
+            for (EnsemblDatabase.AssemblyInfo a : tracked) {
+                overviewBefore.put(a.code(), EnsemblOverview.snapshot(session, a));
+            }
             for (EnsemblDatabase.AssemblyInfo a : tracked) {
                 String accession = EnsemblReleaseCheck.genbankAccession(a.gcfIdentifier());
                 String last = accession == null ? null : EnsemblDatabase.lastRelease(accession);
@@ -207,7 +211,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         if (runMode == RunMode.ON_NEW_RELEASE && !check.anyNewRelease()) {
             releaseLines.add("RUN_MODE ON_NEW_RELEASE and no new Ensembl release: nothing to do.");
             info[0] = info(pubs[0], releaseLines, check.untracked(), "(not read)", unmappedBiotypes);
-            EnsemblLoadReport.write(outputDirectory, info[0], runs);
+            EnsemblLoadReport.write(outputDirectory, info[0], runs, new EnsemblOverview(codes(tracked), overviewBefore, overviewBefore, dryRun));
             return true;
         }
 
@@ -263,6 +267,10 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 session.beginTransaction();
                 try {
                     process(assembly, pubs[0], run, c, xref, fasta, theEvidence, theMapping, xrefFile, cdnaFile, unmappedBiotypes);
+                    if (dryRun && run.status.equals("DRY_RUN")) {
+                        // each assembly is rolled back on its own: count what it would leave, before the rollback
+                        overviewProjected.put(assembly.code(), EnsemblOverview.snapshot(session, assembly));
+                    }
                     if (dryRun || run.status.equals("ABORTED_CAP")) {
                         session.getTransaction().rollback();
                         // entities persisted in the rolled-back transaction must not be flushed into the next assembly's
@@ -300,9 +308,26 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         EnsemblLoadReport.RunInfo full = new EnsemblLoadReport.RunInfo(info[0].dryRun(), info[0].runMode(), info[0].maxRemovals(),
                 info[0].publication(), info[0].managed(), info[0].releaseLines(), info[0].untracked(), frozenLines, info[0].ncbiEvidence(),
                 unmappedBiotypes);
-        EnsemblLoadReport.write(outputDirectory, full, runs);
+        Map<String, EnsemblOverview.Slice> after = new TreeMap<>(overviewBefore);   // aborted, skipped and failed assemblies: unchanged
+        if (dryRun) {
+            after.putAll(overviewProjected);
+        } else {
+            session.beginTransaction();
+            try {
+                for (EnsemblDatabase.AssemblyInfo a : tracked) {
+                    after.put(a.code(), EnsemblOverview.snapshot(session, a));
+                }
+            } finally {
+                session.getTransaction().rollback();
+            }
+        }
+        EnsemblLoadReport.write(outputDirectory, full, runs, new EnsemblOverview(codes(tracked), overviewBefore, after, dryRun));
         log.info("Ensembl load finished: complete=" + complete);
         return complete;
+    }
+
+    private static List<String> codes(List<EnsemblDatabase.AssemblyInfo> tracked) {
+        return tracked.stream().map(EnsemblDatabase.AssemblyInfo::code).sorted().toList();
     }
 
     private EnsemblLoadReport.RunInfo info(EnsemblDatabase.Publications pubs, List<String> releaseLines, List<String> untracked,

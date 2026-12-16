@@ -106,7 +106,21 @@ final class EnsemblLoadReport {
 
     // ---------------------------------------------------------------- summary
 
-    static String summary(RunInfo info, List<AssemblyRun> runs) {
+    /** The text of {@code ensembl_load_summary.txt}: the header, the overview (when there is one), the release check, the inputs, one block per assembly. */
+    static String summary(RunInfo info, List<AssemblyRun> runs, EnsemblOverview overview) {
+        StringBuilder s = new StringBuilder(headerText(info, runs));
+        if (overview != null) {
+            s.append('\n').append(overview.text());
+        }
+        s.append('\n').append(releaseText(info)).append('\n').append(inputsText(info));
+        for (AssemblyRun run : runs) {
+            s.append('\n').append(assemblyText(run));
+        }
+        s.append(biotypeText(info));
+        return s.toString();
+    }
+
+    static String headerText(RunInfo info, List<AssemblyRun> runs) {
         StringBuilder s = new StringBuilder();
         s.append("Ensembl load ").append(info.dryRun() ? "(DRY RUN: nothing written)" : "").append('\n');
         s.append("Run mode ").append(info.runMode()).append(", MAX_REMOVALS ").append(info.maxRemovals()).append("%, new links attributed to ")
@@ -114,80 +128,99 @@ final class EnsemblLoadReport {
         for (RunAssemblyAbort a : aborts(runs)) {
             s.append("*** ABORTED: ").append(a.text()).append('\n');
         }
-        s.append('\n').append("Release check\n");
+        return s.toString();
+    }
+
+    static String releaseText(RunInfo info) {
+        StringBuilder s = new StringBuilder();
+        s.append("Release check\n");
         info.releaseLines().forEach(l -> s.append("  ").append(l).append('\n'));
         if (!info.untracked().isEmpty()) {
             s.append("  Zebrafish assemblies Ensembl publishes that ZFIN does not track: ").append(String.join(", ", info.untracked())).append('\n');
         }
-        s.append('\n').append("Evidence: gene2ensembl for GRCz12ab and GRCz13ab; ").append(info.ncbiEvidence()).append('\n');
+        return s.toString();
+    }
+
+    static String inputsText(RunInfo info) {
+        StringBuilder s = new StringBuilder();
+        s.append("Evidence: gene2ensembl for GRCz12ab and GRCz13ab; ").append(info.ncbiEvidence()).append('\n');
         s.append("The GRCz12tu evidence is FROZEN (NCBI builds 55 and 56); it does not change from week to week.\n");
         s.append("Frozen inputs:\n");
         info.frozenInputs().forEach(l -> s.append("  ").append(l).append('\n'));
-        for (AssemblyRun run : runs) {
-            s.append('\n').append("== ").append(run.assembly).append(" (release ").append(run.release).append("): ").append(run.status).append('\n');
-            if (!run.note.isEmpty()) {
-                s.append("  ").append(run.note).append('\n');
+        return s.toString();
+    }
+
+    /** One assembly's block, starting at its "== " line. */
+    static String assemblyText(AssemblyRun run) {
+        StringBuilder s = new StringBuilder();
+        s.append("== ").append(run.assembly).append(" (release ").append(run.release).append("): ").append(run.status).append('\n');
+        if (!run.note.isEmpty()) {
+            s.append("  ").append(run.note).append('\n');
+        }
+        if (run.result == null) {
+            return s.toString();
+        }
+        Result r = run.result;
+        Map<String, Integer> out = new TreeMap<>();
+        Map<Sorting, Integer> sorting = new EnumMap<>(Sorting.class);
+        int uniprotNow = 0, tie = 0, b55 = 0, b55Loaded = 0;
+        for (PairResult p : r.pairs()) {
+            out.merge(p.outcome().name(), 1, Integer::sum);
+            sorting.merge(p.sorting(), 1, Integer::sum);
+            if (p.sorting() == Sorting.ONE_TO_ONE) {
+                uniprotNow += p.uniprot() == State.CONFLICT ? 1 : 0;
             }
-            if (run.result == null) {
-                continue;
-            }
-            Result r = run.result;
-            Map<String, Integer> out = new TreeMap<>();
-            Map<Sorting, Integer> sorting = new EnumMap<>(Sorting.class);
-            int uniprotNow = 0, tie = 0, b55 = 0, b55Loaded = 0;
-            for (PairResult p : r.pairs()) {
-                out.merge(p.outcome().name(), 1, Integer::sum);
-                sorting.merge(p.sorting(), 1, Integer::sum);
-                if (p.sorting() == Sorting.ONE_TO_ONE) {
-                    uniprotNow += p.uniprot() == State.CONFLICT ? 1 : 0;
-                }
-                tie += p.uniprotAgreesWithNcbiNotXref() ? 1 : 0;
-                if (p.build55Only()) {
-                    b55++;
-                    b55Loaded += p.outcome() == PairOutcome.LOADED_NEW || p.outcome() == PairOutcome.ALREADY_LOADED ? 1 : 0;
-                }
-            }
-            s.append("  Ensembl genes ").append(r.ensemblGenes()).append(", transcripts ").append(run.ensemblTranscripts)
-                    .append("; ZFIN links now ").append(r.links().size()).append(" (owned ").append(r.ownedLinks()).append(")\n");
-            s.append("  Candidate pairs ").append(r.pairs().size()).append(": ").append(sorting).append('\n');
-            s.append("  Pair outcomes: ").append(out).append('\n');
-            s.append("  UniProt conflict (blocks): ").append(uniprotNow).append(" of the 1:1 pairs\n");
-            s.append("  Informational, xref conflicts where UniProt agrees with NCBI and not the xref: ").append(tie).append('\n');
-            if (b55 > 0 || run.assembly.equals("z12tu")) {
-                s.append("  NCBI_BUILD55_ONLY: ").append(b55).append(" candidate pairs rest on build 55 only; ").append(b55Loaded)
-                        .append(" of them are loaded or kept\n");
-            }
-            Map<String, Integer> linkOut = new TreeMap<>();
-            Map<String, Integer> reasons = new TreeMap<>();
-            for (LinkResult l : r.links()) {
-                linkOut.merge(l.kind() + " " + l.outcome(), 1, Integer::sum);
-                if (l.reason() != null) {
-                    reasons.merge(l.reason().name(), 1, Integer::sum);
-                }
-            }
-            s.append("  Existing links: ").append(linkOut).append('\n');
-            s.append("  Manual links: confirmed ").append(count(r, LinkOutcome.MANUAL_LINK_CONFIRMED)).append(", disagree ")
-                    .append(count(r, LinkOutcome.MANUAL_LINK_DISAGREES)).append(", unconfirmed ").append(count(r, LinkOutcome.MANUAL_LINK_UNCONFIRMED)).append('\n');
-            s.append("  Z11_BRIDGE_CONFLICT rows: ").append(r.bridgeConflicts().size()).append('\n');
-            s.append(String.format("  Projected removals %d = %.2f%% of %d owned links (cap %d%%); reasons %s%n", r.removals().size(),
-                    r.removalPercent(), r.ownedLinks(), run.maxRemovals, reasons));
-            if (run.counts != null) {
-                s.append("  Gene links: added ").append(run.counts.added()).append(", removed ").append(run.counts.removed())
-                        .append(", load attribution removed ").append(run.counts.attributionRemoved()).append(", load attribution added to manual links ")
-                        .append(run.counts.attributionAdded()).append(", assembly rows added ").append(run.counts.assemblyRowsAdded()).append('\n');
-            }
-            if (run.geneResults != null) {
-                s.append("  ").append(run.geneResults).append('\n');
-            }
-            if (!run.transcriptCounts.isEmpty()) {
-                s.append("  Transcripts: ").append(run.transcriptCounts).append('\n');
-            }
-            if (run.ownedTranscripts > 0 || run.transcriptDeletions > 0) {
-                s.append(String.format("  Transcript deletions: %d of %d load-owned transcripts = %.2f%% (cap MAX_REMOVALS %d%%)%n",
-                        run.transcriptDeletions, run.ownedTranscripts,
-                        run.ownedTranscripts == 0 ? 0.0 : 100.0 * run.transcriptDeletions / run.ownedTranscripts, run.maxRemovals));
+            tie += p.uniprotAgreesWithNcbiNotXref() ? 1 : 0;
+            if (p.build55Only()) {
+                b55++;
+                b55Loaded += p.outcome() == PairOutcome.LOADED_NEW || p.outcome() == PairOutcome.ALREADY_LOADED ? 1 : 0;
             }
         }
+        s.append("  Ensembl genes ").append(r.ensemblGenes()).append(", transcripts ").append(run.ensemblTranscripts)
+                .append("; ZFIN links now ").append(r.links().size()).append(" (owned ").append(r.ownedLinks()).append(")\n");
+        s.append("  Candidate pairs ").append(r.pairs().size()).append(": ").append(sorting).append('\n');
+        s.append("  Pair outcomes: ").append(out).append('\n');
+        s.append("  UniProt conflict (blocks): ").append(uniprotNow).append(" of the 1:1 pairs\n");
+        s.append("  Informational, xref conflicts where UniProt agrees with NCBI and not the xref: ").append(tie).append('\n');
+        if (b55 > 0 || run.assembly.equals("z12tu")) {
+            s.append("  NCBI_BUILD55_ONLY: ").append(b55).append(" candidate pairs rest on build 55 only; ").append(b55Loaded)
+                    .append(" of them are loaded or kept\n");
+        }
+        Map<String, Integer> linkOut = new TreeMap<>();
+        Map<String, Integer> reasons = new TreeMap<>();
+        for (LinkResult l : r.links()) {
+            linkOut.merge(l.kind() + " " + l.outcome(), 1, Integer::sum);
+            if (l.reason() != null) {
+                reasons.merge(l.reason().name(), 1, Integer::sum);
+            }
+        }
+        s.append("  Existing links: ").append(linkOut).append('\n');
+        s.append("  Manual links: confirmed ").append(count(r, LinkOutcome.MANUAL_LINK_CONFIRMED)).append(", disagree ")
+                .append(count(r, LinkOutcome.MANUAL_LINK_DISAGREES)).append(", unconfirmed ").append(count(r, LinkOutcome.MANUAL_LINK_UNCONFIRMED)).append('\n');
+        s.append("  Z11_BRIDGE_CONFLICT rows: ").append(r.bridgeConflicts().size()).append('\n');
+        s.append(String.format("  Projected removals %d = %.2f%% of %d owned links (cap %d%%); reasons %s%n", r.removals().size(),
+                r.removalPercent(), r.ownedLinks(), run.maxRemovals, reasons));
+        if (run.counts != null) {
+            s.append("  Gene links: added ").append(run.counts.added()).append(", removed ").append(run.counts.removed())
+                    .append(", load attribution removed ").append(run.counts.attributionRemoved()).append(", load attribution added to manual links ")
+                    .append(run.counts.attributionAdded()).append(", assembly rows added ").append(run.counts.assemblyRowsAdded()).append('\n');
+        }
+        if (run.geneResults != null) {
+            s.append("  ").append(run.geneResults).append('\n');
+        }
+        if (!run.transcriptCounts.isEmpty()) {
+            s.append("  Transcripts: ").append(run.transcriptCounts).append('\n');
+        }
+        if (run.ownedTranscripts > 0 || run.transcriptDeletions > 0) {
+            s.append(String.format("  Transcript deletions: %d of %d load-owned transcripts = %.2f%% (cap MAX_REMOVALS %d%%)%n",
+                    run.transcriptDeletions, run.ownedTranscripts,
+                    run.ownedTranscripts == 0 ? 0.0 : 100.0 * run.transcriptDeletions / run.ownedTranscripts, run.maxRemovals));
+        }
+        return s.toString();
+    }
+
+    static String biotypeText(RunInfo info) {
+        StringBuilder s = new StringBuilder();
         if (!info.unmappedBiotypes().isEmpty()) {
             s.append("\nTranscript biotypes with no ZFIN type: ").append(info.unmappedBiotypes()).append('\n');
         }
@@ -213,7 +246,7 @@ final class EnsemblLoadReport {
 
     // ---------------------------------------------------------------- files
 
-    static void write(Path dir, RunInfo info, List<AssemblyRun> runs) throws IOException {
+    static void write(Path dir, RunInfo info, List<AssemblyRun> runs, EnsemblOverview overview) throws IOException {
         List<EnsemblReportRow> all = new ArrayList<>();
         runs.forEach(r -> all.addAll(r.rows));
         try (Writer w = Files.newBufferedWriter(dir.resolve(CSV)); CSVPrinter p = new CSVPrinter(w, CSVFormat.DEFAULT)) {
@@ -223,9 +256,9 @@ final class EnsemblLoadReport {
                         r.zdbId() == null || r.zdbId().isEmpty() || r.zdbId().contains(" ") ? "" : PAGE_PATH + r.zdbId());
             }
         }
-        String summary = summary(info, runs);
+        String summary = summary(info, runs, overview);
         Files.writeString(dir.resolve(SUMMARY), summary);
-        new org.zfin.report.ReportWriter().write(EnsemblReportBuilder.build(info, runs, summary), dir.resolve(HTML).toFile());
+        new org.zfin.report.ReportWriter().write(EnsemblReportBuilder.build(info, runs, overview), dir.resolve(HTML).toFile());
     }
 
     static String explain(String key) {

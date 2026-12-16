@@ -15,6 +15,7 @@ import org.zfin.database.DatabaseServiceTest;
 import org.zfin.datatransfer.ensembl.EnsemblGeneMatcherTest;
 import org.zfin.datatransfer.ensembl.EnsemblInputFilesTest;
 import org.zfin.datatransfer.ensembl.EnsemblReleaseTest;
+import org.zfin.datatransfer.ensembl.EnsemblOverviewTest;
 import org.zfin.datatransfer.ensembl.EnsemblReportBuilderTest;
 import org.zfin.datatransfer.ensembl.EnsemblResultWriterTest;
 import org.zfin.datatransfer.ensembl.ResumingHttpStreamTest;
@@ -136,6 +137,7 @@ import org.zfin.util.*;
         EnsemblGeneMatcherTest.class,
         EnsemblInputFilesTest.class,
         EnsemblReleaseTest.class,
+        EnsemblOverviewTest.class,
         EnsemblReportBuilderTest.class,
         EnsemblResultWriterTest.class,
         ResumingHttpStreamTest.class,

@@ -49,7 +49,7 @@ public class EnsemblReportBuilderTest {
     public void everyRowIsInItsOutcomeNodeWithTheCountAndTheExplanation() {
         var run = run("DRY_RUN", "", row("XREF_CONFLICT", "ZDB-GENE-1", "ENSDARG1"), row("XREF_CONFLICT", "ZDB-GENE-2", "ENSDARG2"),
                 row("LOADED_NEW", "ZDB-GENE-3", "ENSDARG3"));
-        Report report = EnsemblReportBuilder.build(INFO, List.of(run), "Ensembl load (DRY RUN)\nrun\n\n== z12ab (release 2025_12): DRY_RUN\n  numbers\n");
+        Report report = EnsemblReportBuilder.build(INFO, List.of(run), null);
         ReportNode conflict = find(report.getRoot(), "z12ab-gene-XREF_CONFLICT");
         assertEquals(Long.valueOf(2), conflict.getCount());
         assertEquals(2, conflict.getTables().get(0).getRows().size());
@@ -59,13 +59,13 @@ public class EnsemblReportBuilderTest {
         // the per-assembly table of outcome counts agrees with the nodes
         var counts = find(report.getRoot(), "asm-z12ab").getTables().get(0).getRows();
         assertEquals(2, counts.size());
-        assertTrue(find(report.getRoot(), "asm-z12ab").getBody().getContent().contains("numbers"));
+        assertTrue(find(report.getRoot(), "asm-z12ab").getBody().getContent().startsWith("== z12ab (release 2025_12): DRY_RUN"));
     }
 
     @Test
     public void theDryRunMarkerAndAnAbortAreOnTheFirstScreen() {
         var aborted = run("ABORTED_CAP", "removals reach 10%", row("REMOVED_NO_EVIDENCE", "ZDB-GENE-1", "ENSDARG1"));
-        Report report = EnsemblReportBuilder.build(INFO, List.of(aborted), "Ensembl load (DRY RUN)\n\n== z12ab (release 2025_12): ABORTED_CAP\n  removals reach 10%\n");
+        Report report = EnsemblReportBuilder.build(INFO, List.of(aborted), null);
         assertTrue(report.getMeta().getTitle().contains("dry run"));
         assertTrue(report.getRoot().getBody().getContent().startsWith("DRY RUN: nothing was written."));
         ReportNode problems = find(report.getRoot(), "problems");
@@ -76,7 +76,7 @@ public class EnsemblReportBuilderTest {
 
     @Test
     public void severalGenesInOneRowLinkTheFirstAndNameAll() {
-        Report report = EnsemblReportBuilder.build(INFO, List.of(run("LOADED", "", row("N_TO_ONE", "ZDB-GENE-1 ZDB-GENE-2", "ENSDARG1"))), "h\n\n== z12ab (release 2025_12): LOADED\n  x");
+        Report report = EnsemblReportBuilder.build(INFO, List.of(run("LOADED", "", row("N_TO_ONE", "ZDB-GENE-1 ZDB-GENE-2", "ENSDARG1"))), null);
         Map<String, Object> r = find(report.getRoot(), "z12ab-gene-N_TO_ONE").getTables().get(0).getRows().get(0);
         assertEquals("ZDB-GENE-1", r.get("gene"));
         assertTrue(r.get("detail").toString().startsWith("genes ZDB-GENE-1 ZDB-GENE-2;"));
@@ -84,7 +84,7 @@ public class EnsemblReportBuilderTest {
 
     @Test
     public void theGeneLinksGoToTheLoadResultPageAndTheReportSerializes() throws Exception {
-        Report report = EnsemblReportBuilder.build(INFO, List.of(run("LOADED", "", row("LOADED_NEW", "ZDB-GENE-1", "ENSDARG1"))), "h\n\n== z12ab (release 2025_12): LOADED\n  x");
+        Report report = EnsemblReportBuilder.build(INFO, List.of(run("LOADED", "", row("LOADED_NEW", "ZDB-GENE-1", "ENSDARG1"))), null);
         assertTrue(report.getDefinitions().getFields().get("gene").getHrefTemplate().endsWith("/action/marker/ensembl-match/{value}"));
         JsonNode json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsBytes(report));
         assertEquals("_root", json.get("root").get("id").asText());
