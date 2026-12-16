@@ -60,12 +60,13 @@ public class ReportLostUniProtsHandler implements UniProtLoadHandler {
         ).toList();
         genesWithMatchesInLoad.addAll(genesWithMultipleMatches);
 
+        Set<String> geneIDsWithMatchesInLoad = new HashSet<>(genesWithMatchesInLoad);
         Set<String> alreadyEncounteredThisGeneID = new HashSet<>();
 
         //build up a list of genes that have existing uniprot associations but are not matched by RefSeq in load file
         List<DBLinkSlimDTO> genesThatLostUniProts = new ArrayList<>();
         for(DBLinkSlimDTO sequenceDTO : sequencesForGenesWithExistingUniprotAssociations) {
-            if (!genesWithMatchesInLoad.contains(sequenceDTO.getDataZdbID())) {
+            if (!geneIDsWithMatchesInLoad.contains(sequenceDTO.getDataZdbID())) {
 
                 /*
                 //no duplicate genes
@@ -76,6 +77,14 @@ public class ReportLostUniProtsHandler implements UniProtLoadHandler {
                 */
 
                 genesThatLostUniProts.add(sequenceDTO);
+            }
+        }
+
+        //links whose gene still matches the load, but whose accession is no longer a current (primary) accession in the file
+        List<DBLinkSlimDTO> nonCurrentAccessionLinks = new ArrayList<>();
+        for (DBLinkSlimDTO link : sequencesForGenesWithExistingUniprotAssociations) {
+            if (geneIDsWithMatchesInLoad.contains(link.getDataZdbID()) && !uniProtRecords.containsKey(link.getAccession())) {
+                nonCurrentAccessionLinks.add(link);
             }
         }
 
@@ -114,6 +123,80 @@ public class ReportLostUniProtsHandler implements UniProtLoadHandler {
             actions.add(action);
         }
 
+        addNonCurrentAccessionActions(uniProtRecords, actions, context, nonCurrentAccessionLinks);
+    }
+
+    /**
+     * ZFIN-10580: an existing link to an accession that is not a primary accession in the load file is retired, even
+     * when its gene still matches some other current entry. The curated-publication exceptions are the same as for a
+     * lost gene: a link with a non-load publication is never deleted.
+     */
+    private void addNonCurrentAccessionActions(Map<String, RichSequenceAdapter> uniProtRecords, Set<UniProtLoadAction> actions,
+                                               UniProtLoadContext context, List<DBLinkSlimDTO> nonCurrentLinks) {
+        if (nonCurrentLinks.isEmpty()) {
+            return;
+        }
+        Map<String, List<String>> secondaryToPrimaries = new HashMap<>();
+        for (Map.Entry<String, RichSequenceAdapter> entry : uniProtRecords.entrySet()) {
+            for (String secondary : entry.getValue().getSecondaryAccessions()) {
+                secondaryToPrimaries.computeIfAbsent(secondary, k -> new ArrayList<>()).add(entry.getKey());
+            }
+        }
+        //gene/accession pairs that this run loads (so a replacement counts as linked if it is being added now)
+        Set<String> loadedPairs = actions.stream()
+                .filter(a -> UniProtLoadAction.Type.LOAD.equals(a.getType()))
+                .filter(a -> a.getGeneZdbID() != null)
+                .map(a -> a.getGeneZdbID() + "|" + a.getAccession())
+                .collect(Collectors.toSet());
+
+        List<UniProtLoadAction> newActions = new ArrayList<>();
+        for (DBLinkSlimDTO link : nonCurrentLinks) {
+            if (link.containsNonLoadPublication()) {
+                if (link.containsLoadPublication()) {
+                    newActions.add(createRemoveAttributionAction(uniProtRecords, context, link));
+                } else {
+                    newActions.add(createWouldBeLostUniProtInfoAction(uniProtRecords, context, link));
+                }
+            } else {
+                newActions.add(createNonCurrentDeleteAction(link, secondaryToPrimaries.get(link.getAccession()), context, loadedPairs));
+            }
+        }
+        actions.addAll(newActions);
+    }
+
+    private UniProtLoadAction createNonCurrentDeleteAction(DBLinkSlimDTO link, List<String> primaries,
+                                                           UniProtLoadContext context, Set<String> loadedPairs) {
+        String gene = link.getDataZdbID();
+        String accession = link.getAccession();
+        StringBuilder details = new StringBuilder();
+        details.append(gene).append(" (").append(link.getMarkerAbbreviation()).append(") links to ").append(accession).append(", ");
+        if (primaries == null || primaries.isEmpty()) {
+            details.append("which is not in this UniProt release.");
+        } else {
+            List<String> sorted = primaries.stream().sorted().toList();
+            details.append("which UniProt has merged into ").append(String.join(", ", sorted)).append(" (")
+                    .append(accession).append(" is a secondary accession on that entry in this release).");
+            for (String primary : sorted) {
+                boolean linked = context.hasExistingUniprotForGene(primary, gene) || loadedPairs.contains(gene + "|" + primary);
+                details.append("\nThe replacement ").append(primary).append(linked ? " is already linked to this gene." : " is not linked to this gene.");
+            }
+        }
+        details.append("\n\nThis association will be removed.");
+
+        UniProtLoadAction action = new UniProtLoadAction();
+        action.setType(UniProtLoadAction.Type.DELETE);
+        action.setSubType(UniProtLoadAction.SubType.NON_CURRENT_UNIPROT);
+        action.setAccession(accession);
+        action.setGeneZdbID(gene);
+        action.setDetails(details.toString());
+        action.addLink(UniProtLoadLink.create(ZFIN, gene, "#sequences"));
+        action.addLink(UniProtLoadLink.create(UNIPROTKB, accession));
+        if (primaries != null) {
+            for (String primary : primaries) {
+                action.addLink(UniProtLoadLink.create(UNIPROTKB, primary));
+            }
+        }
+        return action;
     }
 
     private UniProtLoadAction createDeleteAction(Map<String, RichSequenceAdapter> uniProtRecords, UniProtLoadContext context, DBLinkSlimDTO lostUniProt) {

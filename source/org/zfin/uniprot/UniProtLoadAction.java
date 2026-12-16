@@ -78,6 +78,7 @@ public class UniProtLoadAction implements Comparable<UniProtLoadAction> {
         GENE_LOST_ALL_UNIPROTS("ZFIN Gene Lost All UniProt Accessions"),
         GENE_GAINS_FIRST_UNIPROT("ZFIN Gene Gains First UniProt Accession"),
         MANUALLY_CURATED_ACCESSION_WOULD_BE_LOST("Manually Curated UniProt Accession Would Be Lost"),
+        NON_CURRENT_UNIPROT("Non-Current UniProt Accession (Merged or Not in Release)"),
         ;
 
         private final String value;
