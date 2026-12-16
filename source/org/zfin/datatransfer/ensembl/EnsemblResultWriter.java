@@ -16,8 +16,11 @@ import java.util.TreeSet;
 
 /**
  * Step 7b: fills {@code ensembl_load_gene_result}, what the run decided for each ENSDARG and ZFIN gene, which the
- * per-gene page reads. A committed run replaces the rows of its assembly (a dry run is rolled back with everything
- * else). Rows: every candidate pair; every existing link that was removed or is manual; and every ENSDARG that
+ * per-gene page reads. A committed run brings the rows of its assembly up to date and touches only the ones that
+ * differ: the run's rows go into a temporary table, then rows that are gone are deleted and new ones inserted; identical rows are
+ * left alone (same {@code elgr_pk_id}, same {@code elgr_run_date}, which therefore means "when this result last changed").
+ * Rows have no natural key (several rows can share assembly, ENSDARG, gene and outcome), so the comparison is on the whole row,
+ * NULL-safe, as a multiset (identical rows are matched one to one). A dry run is rolled back with everything else. Rows: every candidate pair; every existing link that was removed or is manual; and every ENSDARG that
  * Ensembl's xref gives a ZFIN gene but that has no candidate and no link ({@code NO_NCBI_CANDIDATE}).
  */
 final class EnsemblResultWriter {
@@ -25,25 +28,68 @@ final class EnsemblResultWriter {
     private EnsemblResultWriter() {
     }
 
-    static int write(EnsemblDatabase.AssemblyInfo assembly, EnsemblGeneMatcher.Input input, Result result,
-                     EnsemblXrefFile xref) {
+    /** What a run did to the table of one assembly. */
+    record Counts(int desired, int deleted, int inserted) {
+        @Override
+        public String toString() {
+            return "gene results desired=" + desired + " deleted=" + deleted + " inserted=" + inserted;
+        }
+    }
+
+    /** The columns compared (everything except the key and the date). */
+    static final String COLUMNS = "elgr_assembly, elgr_ensdarg, elgr_zdb_id, elgr_outcome, elgr_detail, elgr_source, elgr_sorting, "
+            + "elgr_ncbi_gene_ids, elgr_xref_state, elgr_xref_zfin_ids, elgr_uniprot_state, elgr_uniprot_accessions, elgr_uniprot_zfin_ids, "
+            + "elgr_uniprot_agrees_ncbi_not_xref, elgr_gene_biotype, elgr_zfin_type, elgr_build55_only";
+
+    /**
+     * A row's identity: md5 of the row's text form, which tells NULL from the empty string. {@code rn} numbers identical rows so
+     * that duplicates are matched one to one.
+     */
+    private static String keyed(String table) {
+        return "select md5(cast(row(" + COLUMNS + ") as text)) as h, row_number() over (partition by md5(cast(row(" + COLUMNS
+                + ") as text)) order by " + (table.equals("elgr_new") ? "ctid" : "elgr_pk_id") + ") as rn, "
+                + (table.equals("elgr_new") ? "" : "elgr_pk_id, ") + COLUMNS + " from " + table
+                + (table.equals("elgr_new") ? "" : " where elgr_assembly = ?");
+    }
+
+    static Counts write(EnsemblDatabase.AssemblyInfo assembly, EnsemblGeneMatcher.Input input, Result result,
+                        EnsemblXrefFile xref) {
         Session session = HibernateUtil.currentSession();
-        session.createMutationQuery("delete from EnsemblLoadGeneResult where assembly = :assembly")
-                .setParameter("assembly", assembly.code())
-                .executeUpdate();
         Map<String, Set<String>> ncbiIds = new TreeMap<>();
         EnsemblGeneMatcher.Resolver ids = new EnsemblGeneMatcher.Resolver(input);
         input.zfinNcbiIds().forEach((g, v) -> ncbiIds.computeIfAbsent(ids.resolve(g), k -> new TreeSet<>()).addAll(v));
-        // a JDBC batch, not entities: the key is an identity column, which Hibernate cannot batch (see EnsemblLoadGeneResult)
-        int[] rows = {0};
+        // JDBC, not entities: the key is an identity column, which Hibernate cannot batch (see EnsemblLoadGeneResult)
+        Counts[] counts = new Counts[1];
         session.doWork(c -> {
             try {
-                rows[0] = insert(c, assembly, input, result, xref, ids, ncbiIds);
+                try (var st = c.createStatement()) {
+                    st.execute("drop table if exists elgr_new");
+                    st.execute("create temporary table elgr_new on commit drop as select " + COLUMNS
+                            + " from ensembl_load_gene_result with no data");
+                }
+                int desired = insert(c, assembly, input, result, xref, ids, ncbiIds);
+                int deleted, inserted;
+                try (var del = c.prepareStatement("delete from ensembl_load_gene_result where elgr_pk_id in ("
+                        + "select e.elgr_pk_id from (" + keyed("ensembl_load_gene_result") + ") e "
+                        + "left join (" + keyed("elgr_new") + ") n on n.h = e.h and n.rn = e.rn where n.h is null)")) {
+                    del.setString(1, assembly.code());
+                    deleted = del.executeUpdate();
+                }
+                try (var ins = c.prepareStatement("insert into ensembl_load_gene_result (" + COLUMNS + ") "
+                        + "select n." + COLUMNS.replace(", ", ", n.") + " from (" + keyed("elgr_new") + ") n "
+                        + "left join (" + keyed("ensembl_load_gene_result") + ") e on n.h = e.h and n.rn = e.rn where e.h is null")) {
+                    ins.setString(1, assembly.code());
+                    inserted = ins.executeUpdate();
+                }
+                try (var st = c.createStatement()) {
+                    st.execute("drop table elgr_new");
+                }
+                counts[0] = new Counts(desired, deleted, inserted);
             } catch (SQLException e) {
                 throw new RuntimeException(e);
             }
         });
-        return rows[0];
+        return counts[0];
     }
 
     private static int insert(Connection c, EnsemblDatabase.AssemblyInfo assembly, EnsemblGeneMatcher.Input input, Result result,
@@ -51,7 +97,7 @@ final class EnsemblResultWriter {
         int rows = 0;
         Set<String> seenEnsdargs = new HashSet<>();
         try (PreparedStatement ins = c.prepareStatement("""
-                insert into ensembl_load_gene_result (elgr_assembly, elgr_ensdarg, elgr_zdb_id, elgr_outcome, elgr_detail,
+                insert into elgr_new (elgr_assembly, elgr_ensdarg, elgr_zdb_id, elgr_outcome, elgr_detail,
                     elgr_source, elgr_sorting, elgr_ncbi_gene_ids, elgr_xref_state, elgr_xref_zfin_ids, elgr_uniprot_state,
                     elgr_uniprot_accessions, elgr_uniprot_zfin_ids,
                     elgr_uniprot_agrees_ncbi_not_xref, elgr_gene_biotype, elgr_zfin_type, elgr_build55_only)

@@ -22,7 +22,8 @@ select ld_id, 'ZDB-PUB-261020-6', 2, 'Gene links of the old Ensembl mapping load
    and not exists (select 1 from load_publication where lp_ld_id = ld_id and lp_pub_zdb_id = 'ZDB-PUB-261020-6');
 
 -- What the last committed run decided for each ENSDARG and ZFIN gene, for the per-gene page
--- (/action/marker/ensembl-match/{zdbId}). A committed run replaces the rows of the assemblies it loaded.
+-- (/action/marker/ensembl-match/{zdbId}). A committed run brings the rows of the assemblies it loaded up to date: rows that are gone are deleted, new ones
+-- inserted, identical rows left alone (so elgr_run_date is when a row last changed, not when the last run was).
 create table if not exists ensembl_load_gene_result (
     elgr_pk_id                       bigserial primary key,
     elgr_assembly                    text      not null,

@@ -33,7 +33,7 @@ final class EnsemblLoadReport {
         int ensemblTranscripts;
         Map<String, Integer> transcriptCounts = new TreeMap<>();
         int maxRemovals;
-        int geneResultRows;
+        EnsemblResultWriter.Counts geneResults;
         /** transcripts the plan deletes (the transcript cap counts these) and the load-owned transcripts of the assembly */
         int transcriptDeletions;
         long ownedTranscripts;
@@ -177,6 +177,9 @@ final class EnsemblLoadReport {
                 s.append("  Gene links: added ").append(run.counts.added()).append(", removed ").append(run.counts.removed())
                         .append(", load attribution removed ").append(run.counts.attributionRemoved()).append(", load attribution added to manual links ")
                         .append(run.counts.attributionAdded()).append(", assembly rows added ").append(run.counts.assemblyRowsAdded()).append('\n');
+            }
+            if (run.geneResults != null) {
+                s.append("  ").append(run.geneResults).append('\n');
             }
             if (!run.transcriptCounts.isEmpty()) {
                 s.append("  Transcripts: ").append(run.transcriptCounts).append('\n');

@@ -288,7 +288,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 run.input = null;
                 run.counts = null;
                 run.transcriptCounts.clear();
-                run.geneResultRows = 0;
+                run.geneResults = null;
                 if (unmappedBefore != null) {
                     unmappedBiotypes.clear();
                     unmappedBiotypes.putAll(unmappedBefore);
@@ -368,7 +368,8 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         });
         EnsemblTranscriptLoader.load(assembly, pubs.attribution(), fasta, loaded, held, removedNotes, types, symbols, biotypeOverrides,
                 run.rows, run.transcriptCounts, unmappedBiotypes, plan);
-        run.geneResultRows = EnsemblResultWriter.write(assembly, input, result, xref);
+        run.geneResults = EnsemblResultWriter.write(assembly, input, result, xref);
+        log.info(run.assembly + ": " + run.geneResults);
         if (!dryRun) {
             record(assembly, check, xrefFile, run.assembly + " xref", check.release().xrefPath());
             record(assembly, check, cdnaFile, run.assembly + ", " + fasta.entries().size() + " transcripts", check.release().cdnaPath());
