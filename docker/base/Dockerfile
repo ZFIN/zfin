@@ -1,9 +1,21 @@
+# JDK 25 for the build's Java toolchain (ZFIN-10361), copied in from the Temurin image below.
+FROM eclipse-temurin:25-jdk-noble AS jdk25
+
 # Pin the Ubuntu release (noble) so we can hardcode "noble" in the apt repo
 # lists below and drop the lsb-release package. If you bump this tag, update the
 # "noble" strings in this file and in docker/compile/Dockerfile to match.
+#
+# Gradle itself stays on this image's JDK 21: Gradle 8 cannot run on JDK 25. build.gradle
+# asks for a Java 25 toolchain, which Gradle finds on its own under /usr/lib/jvm, and
+# compiles, tests and runs every JavaExec task (loads, GWT) with it.
 FROM gradle:8-jdk21-noble
 
 ENV DEBIAN_FRONTEND=noninteractive
+
+COPY --from=jdk25 /opt/java/openjdk /usr/lib/jvm/temurin-25
+# Share JDK 21's trust store, so certificates added to it (e.g. the RHEL IPA CA in the
+# jenkins image, the CA fixes below) apply to code running on JDK 25 too.
+RUN ln -sf /opt/java/openjdk/lib/security/cacerts /usr/lib/jvm/temurin-25/lib/security/cacerts
 
 # --- APT packages (single layer, cache cleaned in the same layer) ---
 # Add the PostgreSQL and NodeSource repos, install everything in one shot, then
