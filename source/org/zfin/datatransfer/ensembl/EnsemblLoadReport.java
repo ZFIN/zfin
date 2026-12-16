@@ -2,7 +2,6 @@ package org.zfin.datatransfer.ensembl;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
-import org.apache.commons.text.StringEscapeUtils;
 import org.zfin.datatransfer.ensembl.EnsemblGeneMatcher.*;
 
 import java.io.IOException;
@@ -14,7 +13,7 @@ import java.util.*;
 /**
  * Step 7 of the Ensembl load: the report of a run. Three files in the working directory (the Jenkins workspace):
  * {@code ensembl_load_report.csv} (every outcome of every gene and transcript), {@code ensembl_load_summary.txt}
- * (counts; what the email carries) and {@code ensembl_load_report.html} (the summary, then one table per outcome).
+ * (counts; what the email carries) and {@code ensembl_load_report.html} (the shared report viewer, see {@link EnsemblReportBuilder}).
  */
 final class EnsemblLoadReport {
 
@@ -22,7 +21,6 @@ final class EnsemblLoadReport {
     static final String SUMMARY = "ensembl_load_summary.txt";
     static final String HTML = "ensembl_load_report.html";
     static final String PAGE_PATH = "/action/marker/ensembl-match/";
-    static final int HTML_ROWS_PER_OUTCOME = 200;
 
     /** One assembly's run. {@code status} is LOADED, DRY_RUN, ABORTED_CAP or SKIPPED. */
     static final class AssemblyRun {
@@ -227,52 +225,7 @@ final class EnsemblLoadReport {
         }
         String summary = summary(info, runs);
         Files.writeString(dir.resolve(SUMMARY), summary);
-        Files.writeString(dir.resolve(HTML), html(info, runs, summary, all));
-    }
-
-    private static String html(RunInfo info, List<AssemblyRun> runs, String summary, List<EnsemblReportRow> all) {
-        StringBuilder h = new StringBuilder();
-        h.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Ensembl load report</title><style>")
-                .append("body{font-family:sans-serif;margin:1.5em}table{border-collapse:collapse;margin-bottom:1.5em}")
-                .append("td,th{border:1px solid #bbb;padding:2px 6px;font-size:90%;vertical-align:top}th{background:#eee}")
-                .append(".abort{color:#a00;font-weight:bold}pre{background:#f6f6f6;padding:.6em}</style></head><body>");
-        h.append("<h1>Ensembl load report").append(info.dryRun() ? " (dry run)" : "").append("</h1><pre>")
-                .append(StringEscapeUtils.escapeHtml4(summary)).append("</pre>");
-        Map<String, Map<String, List<EnsemblReportRow>>> byOutcome = new TreeMap<>();
-        for (EnsemblReportRow r : all) {
-            byOutcome.computeIfAbsent(r.assembly(), k -> new TreeMap<>()).computeIfAbsent(r.section() + " " + r.outcome(), k -> new ArrayList<>()).add(r);
-        }
-        for (Map.Entry<String, Map<String, List<EnsemblReportRow>>> a : byOutcome.entrySet()) {
-            h.append("<h2>").append(a.getKey()).append("</h2>");
-            for (Map.Entry<String, List<EnsemblReportRow>> o : a.getValue().entrySet()) {
-                List<EnsemblReportRow> rows = o.getValue();
-                String id = a.getKey() + "-" + o.getKey().replace(' ', '-');
-                h.append("<h3 id=\"").append(id).append("\">").append(o.getKey()).append(" (").append(rows.size()).append(")</h3>");
-                h.append("<p>").append(explain(o.getKey())).append("</p>");
-                h.append("<table><tr><th>ZFIN gene</th><th>Symbol</th><th>ENSDARG</th><th>ENSDART</th><th>Detail</th></tr>");
-                int shown = 0;
-                for (EnsemblReportRow r : rows) {
-                    if (shown++ >= HTML_ROWS_PER_OUTCOME) {
-                        break;
-                    }
-                    String gene = r.zdbId() == null || r.zdbId().isEmpty() ? "" : r.zdbId().contains(" ") ? StringEscapeUtils.escapeHtml4(r.zdbId())
-                            : "<a href=\"" + PAGE_PATH + r.zdbId() + "\">" + r.zdbId() + "</a>";
-                    h.append("<tr><td>").append(gene).append("</td><td>").append(StringEscapeUtils.escapeHtml4(nz(r.symbol()))).append("</td><td>")
-                            .append(nz(r.ensdarg())).append("</td><td>").append(nz(r.ensdart())).append("</td><td>")
-                            .append(StringEscapeUtils.escapeHtml4(nz(r.detail()))).append("</td></tr>");
-                }
-                h.append("</table>");
-                if (rows.size() > HTML_ROWS_PER_OUTCOME) {
-                    h.append("<p>First ").append(HTML_ROWS_PER_OUTCOME).append(" of ").append(rows.size()).append("; all rows are in ")
-                            .append(CSV).append(".</p>");
-                }
-            }
-        }
-        return h.append("</body></html>").toString();
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s;
+        new org.zfin.report.ReportWriter().write(EnsemblReportBuilder.build(info, runs, summary), dir.resolve(HTML).toFile());
     }
 
     static String explain(String key) {
