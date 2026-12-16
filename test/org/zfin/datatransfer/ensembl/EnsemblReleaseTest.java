@@ -72,4 +72,17 @@ public class EnsemblReleaseTest {
     }
 
     // ------------------------------------------------------- UniProt definitions
+
+    @Test
+    public void aReleaseWithoutGenebuildIsSkippedNotFatal() throws IOException {
+        // review 4928524532: a release whose paths have no genebuild section used to throw IndexOutOfBoundsException
+        String bare = "\"2026_12\": {\"release\": \"2026_12\", \"paths\": {\"other\": {\"x\": 1}}}";
+        String json = "{\"species\": {\"Danio_rerio\": {\"taxid\": 7955, \"assemblies\": {"
+                + assembly("GCA_052040795.1", "GRCz12ab", release("GCA_052040795.1", "2025_12"), bare) + ","
+                + assembly("GCA_052040795.2", "GRCz13ab", bare)
+                + "}}}}";
+        EnsemblSpeciesManifest m = EnsemblSpeciesManifest.read(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("2025_12", m.assemblies().get("GCA_052040795.1").newest().release());   // falls back to the older complete release
+        assertNull(m.assemblies().get("GCA_052040795.2").newest());                           // none: the load reports it as not in the manifest
+    }
 }

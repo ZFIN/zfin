@@ -337,7 +337,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         }
         // the deletions of transcripts left on a gene that lost the ENSDARG are planned before anything is written, so that
         // the transcript cap can stop the assembly like the link cap
-        EnsemblTranscriptDeletion.Plan plan = EnsemblTranscriptLoader.plan(assembly, pubs.attribution(), fasta, loaded, biotypeOverrides);
+        EnsemblTranscriptDeletion.Plan plan = EnsemblTranscriptLoader.plan(assembly, pubs.managed(), fasta, loaded, biotypeOverrides);
         run.transcriptDeletions = plan.deletions();
         run.ownedTranscripts = plan.ownedTranscripts();
         if (plan.exceedsCap(maxRemovals)) {
@@ -420,6 +420,21 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 conn.setRequestProperty("Range", "bytes=" + position + "-");
             }
             in = conn.getInputStream();
+            if (position > 0 && conn.getResponseCode() != 206) {
+                // the server or a proxy ignored the Range header and sent the whole body: skip what the reader already has
+                // (appending it from byte 0 would splice the document)
+                long toSkip = position;
+                while (toSkip > 0) {
+                    long n = in.skip(toSkip);
+                    if (n <= 0) {
+                        if (in.read() < 0) {
+                            throw new IOException("The answer to the resume of " + url + " ended before byte " + position);
+                        }
+                        n = 1;
+                    }
+                    toSkip -= n;
+                }
+            }
             if (length < 0) {
                 length = conn.getContentLengthLong();
             }

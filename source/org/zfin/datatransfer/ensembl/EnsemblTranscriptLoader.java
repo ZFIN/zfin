@@ -100,8 +100,9 @@ final class EnsemblTranscriptLoader {
     /**
      * The existing transcripts whose ENSDARG has no gene this run (UNLINKED) or another gene (MOVED), judged by the guard of
      * {@link EnsemblTranscriptDeletion}. Reads only; {@link #load} carries the plan out.
+     * @param loadPublications the load's managed publications ({@code load_publication}), the same set the gene side uses
      */
-    static EnsemblTranscriptDeletion.Plan plan(EnsemblDatabase.AssemblyInfo assembly, String attributionPub,
+    static EnsemblTranscriptDeletion.Plan plan(EnsemblDatabase.AssemblyInfo assembly, Set<String> loadPublications,
                                                EnsemblTranscriptFastaFile fasta, Map<String, Set<String>> genesByEnsdarg,
                                                Map<String, String> biotypeOverrides) {
         Session session = HibernateUtil.currentSession();
@@ -124,7 +125,26 @@ final class EnsemblTranscriptLoader {
                         EnsemblTranscriptDeletion.Kind.MOVED, producedBy, genes.iterator().next()));
             }
         }
-        return EnsemblTranscriptDeletion.plan(session, assembly.id(), EnsemblTranscriptDeletion.loadPublications(attributionPub), candidates);
+        return EnsemblTranscriptDeletion.plan(session, assembly.id(), loadPublications, candidates, moveNameHolds(session, candidates));
+    }
+
+
+    /**
+     * Candidates that moved to another gene but could not get a new transcript there because another marker already has the name
+     * (the ENSDART in lower case): transcript ID to the reason it is held. Without this the old transcript would be deleted and
+     * nothing created.
+     */
+    private static Map<String, String> moveNameHolds(Session session, List<EnsemblTranscriptDeletion.Candidate> candidates) {
+        List<String> names = candidates.stream().filter(c -> c.kind() == EnsemblTranscriptDeletion.Kind.MOVED)
+                .map(c -> c.ensdart().toLowerCase()).toList();
+        Map<String, String> idByName = new HashMap<>();
+        for (int i = 0; i < names.size(); i += 500) {
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = session.createNativeQuery("select mrkr_name, mrkr_zdb_id from marker where mrkr_name in (:names)")
+                    .setParameterList("names", names.subList(i, Math.min(names.size(), i + 500))).getResultList();
+            rows.forEach(r -> idByName.put((String) r[0], (String) r[1]));
+        }
+        return EnsemblTranscriptDeletion.nameHolds(candidates, idByName);
     }
 
     /**

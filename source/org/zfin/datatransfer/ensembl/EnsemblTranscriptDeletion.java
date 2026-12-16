@@ -106,9 +106,10 @@ final class EnsemblTranscriptDeletion {
         return holds;
     }
 
-    // tables whose rows on a load-created transcript are expected and are checked individually (or deleted with it)
-    private static final Set<String> EXPECTED_TABLES = Set.of("transcript", "marker", "marker_relationship", "db_link",
-            "record_attribution", "marker_history_audit");
+    // tables whose rows on a load-created transcript are expected and are checked individually (or deleted with it);
+    // zdb_replaced_data: the load writes (old -> new) when an ENSDARG moves, and its new-ID foreign key cascades
+    static final Set<String> EXPECTED_TABLES = Set.of("transcript", "marker", "marker_relationship", "db_link",
+            "record_attribution", "marker_history_audit", "zdb_replaced_data");
 
     /** Every column with a foreign key to marker or zdb_active_data, from the catalog: "table.column". */
     static List<String> referencingColumns(Session session) {
@@ -205,7 +206,7 @@ final class EnsemblTranscriptDeletion {
     }
 
     /** Looks at the database and decides for every candidate. Reads only. */
-    static Plan plan(Session session, long assemblyId, Set<String> loadPubs, List<Candidate> allCandidates) {
+    static Plan plan(Session session, long assemblyId, Set<String> loadPubs, List<Candidate> allCandidates, Map<String, String> extraHolds) {
         Set<String> wanted = wantedByAnotherAssembly(session, assemblyId, allCandidates);
         List<Candidate> candidates = allCandidates.stream().filter(c -> !wanted.contains(c.transcript())).toList();
         if (candidates.isEmpty()) {
@@ -279,6 +280,9 @@ final class EnsemblTranscriptDeletion {
                     referencing.getOrDefault(c.transcript(), Set.of())), loadPubs);
             List<String> delete = new ArrayList<>(alsoDelete.getOrDefault(c.transcript(), List.of()));
             delete.add(c.transcript());
+            if (extraHolds.containsKey(c.transcript())) {
+                holds.add(extraHolds.get(c.transcript()));
+            }
             decisions.add(new Decision(c, holds, delete));
         }
         return new Plan(decisions, ownedTranscripts(session, assemblyId), wanted.size());
@@ -338,7 +342,21 @@ final class EnsemblTranscriptDeletion {
         });
     }
 
-    static Set<String> loadPublications(String attributionPub) {
-        return new LinkedHashSet<>(List.of(attributionPub, EnsemblDatabase.OLD_LOAD_PUBLICATION));
+    /**
+     * Moved candidates whose new transcript could not be created because another marker already has the name (the ENSDART in
+     * lower case): transcript ID to the reason. Deleting the old transcript then would leave the ENSDART with no transcript at all
+     * and nothing in the report, so it is held instead. Pure.
+     * @param idByName marker ID by marker name, for the names of the moved candidates
+     */
+    static Map<String, String> nameHolds(List<Candidate> candidates, Map<String, String> idByName) {
+        Map<String, String> holds = new HashMap<>();
+        for (Candidate c : candidates) {
+            String name = c.ensdart().toLowerCase();
+            String holder = idByName.get(name);
+            if (c.kind() == Kind.MOVED && holder != null && !holder.equals(c.transcript())) {
+                holds.put(c.transcript(), "the marker " + holder + " already has the name " + name + ", so no transcript can be created on " + c.newGene());
+            }
+        }
+        return holds;
     }
 }

@@ -295,7 +295,7 @@ public class EnsemblGeneLoaderDatabaseTest extends AbstractDatabaseTest {
     private static EnsemblTranscriptDeletion.Plan loadTranscripts(EnsemblDatabase.AssemblyInfo a, String pub, EnsemblTranscriptFastaFile fasta,
                                                                   Map<String, Set<String>> genes, List<EnsemblReportRow> report,
                                                                   Map<String, Integer> counts) {
-        EnsemblTranscriptDeletion.Plan plan = EnsemblTranscriptLoader.plan(a, pub, fasta, genes, Map.of());
+        EnsemblTranscriptDeletion.Plan plan = EnsemblTranscriptLoader.plan(a, Set.of(pub, EnsemblDatabase.OLD_LOAD_PUBLICATION), fasta, genes, Map.of());
         EnsemblTranscriptLoader.load(a, pub, fasta, genes, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), report, counts, new TreeMap<>(), plan);
         return plan;
     }

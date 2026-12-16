@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -143,7 +144,7 @@ public final class EnsemblSpeciesManifest {
             if (field.equals("release") && t == JsonToken.VALUE_STRING) {
                 release = p.getText();
             } else if (field.equals("paths") && t == JsonToken.START_OBJECT) {
-                List<String> found = new ArrayList<>();
+                List<String> found = Arrays.asList(null, null);   // a release without a genebuild section has no files: newest() skips it
                 while (p.nextToken() == JsonToken.FIELD_NAME) {
                     String section = p.currentName();
                     p.nextToken();

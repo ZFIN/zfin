@@ -84,4 +84,40 @@ public class EnsemblTranscriptDeletionTest {
         assertFalse(plan.exceedsCap(10));
         assertTrue(plan.exceedsCap(5));
     }
+
+    @Test
+    public void everyManagedPublicationIsTheLoadsNotOnlyTheCurrentOne() {
+        // review 4928524509: transcripts attributed to another managed publication must not be held as curated
+        var f = new EnsemblTranscriptDeletion.Facts(EnsemblTranscriptLoader.OWNER_ZDB_ID, "TSCRIPT", Set.of("ZDB-PUB-261208-14", "ZDB-PUB-261211-1"),
+                List.of(), List.of(), Set.of());
+        assertFalse(EnsemblTranscriptDeletion.holds(f, Set.of("ZDB-PUB-261208-14", EnsemblDatabase.OLD_LOAD_PUBLICATION)).isEmpty());
+        assertTrue(EnsemblTranscriptDeletion.holds(f, Set.of("ZDB-PUB-261208-14", "ZDB-PUB-261211-1", EnsemblDatabase.OLD_LOAD_PUBLICATION)).isEmpty());
+    }
+
+    @Test
+    public void theReplacedDataTableIsExpectedOnALoadTranscript() {
+        // review 4928524525: the load's own (old -> new) row must not count as curation
+        assertTrue(EnsemblTranscriptDeletion.EXPECTED_TABLES.contains("zdb_replaced_data"));
+    }
+
+    private static EnsemblTranscriptDeletion.Candidate cand(EnsemblTranscriptDeletion.Kind kind) {
+        return new EnsemblTranscriptDeletion.Candidate("ENSDARG1", "ENSDART00000000001", "ZDB-TSCRIPT-1", kind, Set.of("ZDB-GENE-A"),
+                kind == EnsemblTranscriptDeletion.Kind.MOVED ? "ZDB-GENE-B" : null);
+    }
+
+    @Test
+    public void aMovedTranscriptWhoseNewNameIsTakenByAnotherMarkerIsHeld() {
+        // review 4928524552
+        var holds = EnsemblTranscriptDeletion.nameHolds(List.of(cand(EnsemblTranscriptDeletion.Kind.MOVED)), java.util.Map.of("ensdart00000000001", "ZDB-TSCRIPT-9"));
+        assertEquals(Set.of("ZDB-TSCRIPT-1"), holds.keySet());
+        assertTrue(holds.get("ZDB-TSCRIPT-1").contains("ZDB-TSCRIPT-9"));
+        assertTrue(holds.get("ZDB-TSCRIPT-1").contains("ZDB-GENE-B"));
+    }
+
+    @Test
+    public void theNameHeldByTheTranscriptItselfOrByNobodyOrAnUnlinkedCandidateHoldsNothing() {
+        assertTrue(EnsemblTranscriptDeletion.nameHolds(List.of(cand(EnsemblTranscriptDeletion.Kind.MOVED)), java.util.Map.of("ensdart00000000001", "ZDB-TSCRIPT-1")).isEmpty());
+        assertTrue(EnsemblTranscriptDeletion.nameHolds(List.of(cand(EnsemblTranscriptDeletion.Kind.MOVED)), java.util.Map.of()).isEmpty());
+        assertTrue(EnsemblTranscriptDeletion.nameHolds(List.of(cand(EnsemblTranscriptDeletion.Kind.UNLINKED)), java.util.Map.of("ensdart00000000001", "ZDB-TSCRIPT-9")).isEmpty());
+    }
 }

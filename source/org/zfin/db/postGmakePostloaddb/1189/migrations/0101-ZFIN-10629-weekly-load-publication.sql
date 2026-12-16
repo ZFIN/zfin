@@ -14,6 +14,8 @@ select ld_id, 'ZDB-PUB-261208-14', 1, 'Where the weekly Ensembl load attributes 
   from load
  where ld_name = 'Ensembl'
    and exists (select 1 from publication where zdb_id = 'ZDB-PUB-261208-14')
+   -- a DB that already has a precedence-1 row (the dev stand-in) skips this row instead of failing the unique key (lp_ld_id, lp_precedence)
+   and not exists (select 1 from load_publication where lp_ld_id = ld_id and lp_precedence = 1)
    and not exists (select 1 from load_publication where lp_ld_id = ld_id and lp_pub_zdb_id = 'ZDB-PUB-261208-14');
 
 --rollback delete from load_publication where lp_pub_zdb_id = 'ZDB-PUB-261208-14' and lp_ld_id in (select ld_id from load where ld_name = 'Ensembl');
