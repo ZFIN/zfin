@@ -144,11 +144,11 @@ final class EnsemblOverview {
         for (String c : codes) {
             rows.add(perAssembly("Gene links on " + c, c, Slice::links));
         }
-        rows.add(count("Genes with an ENSDART transcript, any assembly", Slice::transcriptGenes, false));
+        rows.add(count("Genes with a transcript, any assembly", Slice::transcriptGenes, false));
         for (String c : codes) {
-            rows.add(perAssembly("Genes with an ENSDART transcript on " + c, c, Slice::transcriptGenes));
+            rows.add(perAssembly("Genes with a transcript on " + c, c, Slice::transcriptGenes));
         }
-        rows.add(count("ENSDART transcripts, total (a transcript on two assemblies counts once)", Slice::transcripts, false));
+        rows.add(count("ENSDART transcripts, total", Slice::transcripts, false));
         for (String c : codes) {
             rows.add(perAssembly("ENSDART transcripts on " + c, c, Slice::transcripts));
         }
@@ -167,7 +167,7 @@ final class EnsemblOverview {
     }
 
     static final String NOTE = "Gene links are the Ensembl(GRCz...) links of the assembly; one gene can have several. GRCz11 links are not this load's and are not counted. Transcripts: every transcript with an ENSDART link tied to "
-            + "the assembly, whoever owns it. Counted in the database before and after the run.";
+            + "the assembly, whoever owns it; in the total a transcript on two assemblies counts once. Counted in the database before and after the run.";
 
     String afterLabel() {
         return projected ? "After (projected)" : "After";

@@ -20,7 +20,7 @@ final class EnsemblReportBuilder {
 
     private static final String SCHEMA_ROWS = "rows", SCHEMA_COUNT = "outcomeCount", SCHEMA_BY_GENE = "byGene";
     private static final String CAT_ADDED = "ADDED", CAT_REMOVED = "REMOVED", CAT_NOT_LOADED = "NOT_LOADED", CAT_CHECK = "CHECK",
-            CAT_ERROR = "ERROR", CAT_INFO = "INFO";
+            CAT_ERROR = "ERROR", CAT_INFO = "INFO", CAT_RUN = "RUN";
 
     private EnsemblReportBuilder() {
     }
@@ -36,6 +36,8 @@ final class EnsemblReportBuilder {
                 .body(Report.Body.text((info.dryRun() ? "DRY RUN: nothing was written.\n" : "")
                         + header.substring(header.indexOf('\n') + 1).strip() + "\n\n" + EnsemblLoadReport.releaseText(info).strip()));
         report.root(root);
+        // the By gene table repeats the assemblies' rows: the root counts the assemblies' rows only
+        root.count(runs.stream().mapToLong(r -> r.rows.size()).sum());
         if (overview != null) {
             root.addTable(overviewTable(overview));
             overview.inconsistencies().forEach(i -> root.addTable(new ReportTable().title("COUNT MISMATCH").description(i)));
@@ -55,7 +57,7 @@ final class EnsemblReportBuilder {
         for (EnsemblLoadReport.AssemblyRun run : runs) {
             String assembly = run.assembly;
             ReportNode node = new ReportNode().id("asm-" + assembly).title(assembly + " (release " + run.release + "): " + run.status)
-                    .categoryRef(run.status.equals("LOADED") || run.status.equals("DRY_RUN") ? CAT_INFO : CAT_ERROR)
+                    .categoryRef(run.status.equals("LOADED") || run.status.equals("DRY_RUN") ? CAT_RUN : CAT_ERROR)
                     .body(Report.Body.text(EnsemblLoadReport.assemblyText(run).strip()));
             Map<String, List<EnsemblReportRow>> byOutcome = new TreeMap<>();
             for (EnsemblReportRow r : run.rows) {
@@ -73,7 +75,7 @@ final class EnsemblReportBuilder {
         }
         root.addChild(byGeneNode(runs));
         // the inputs, last: what the evidence was and which frozen files were read
-        root.addChild(new ReportNode().id("inputs").title("Inputs").categoryRef(CAT_INFO)
+        root.addChild(new ReportNode().id("inputs").title("Inputs").categoryRef(CAT_RUN)
                 .body(Report.Body.text(EnsemblLoadReport.inputsText(info).strip()
                         + (info.unmappedBiotypes().isEmpty() ? "" : "\n\n" + EnsemblLoadReport.biotypeText(info).strip()))));
         return report;
@@ -91,18 +93,39 @@ final class EnsemblReportBuilder {
                 Object[] cells = new Object[EnsemblByGene.COLUMNS.length * 2];
                 for (int i = 0; i < EnsemblByGene.COLUMNS.length; i++) {
                     cells[2 * i] = EnsemblByGene.COLUMNS[i][0];
-                    cells[2 * i + 1] = r[i];
+                    cells[2 * i + 1] = noBreak(EnsemblByGene.COLUMNS[i][0], r[i]);
                 }
                 t.addRow(cells);
                 rows++;
             }
         }
-        return new ReportNode().id("by-gene").title("By gene").count(rows).categoryRef(CAT_INFO)
-                .body(Report.Body.text("What the run decided for each gene and ENSDARG, on every assembly, with the evidence behind it: the "
-                        + "NCBI Gene IDs, the Ensembl xref and UniProt state and the ZFIN genes they name, the Ensembl and ZFIN types, and the "
-                        + "gene's current link. Type a ZFIN ID, a symbol or an ENSDARG in the filter box. ENSDARGs with no gene "
-                        + "(NO_NCBI_CANDIDATE) are in the table, too. The gene links to its ZFIN page."))
+        return new ReportNode().id("by-gene").title("By gene").count(rows).categoryRef(CAT_RUN)
+                .body(Report.Body.text("What the run decided for each gene and ENSDARG, on every assembly (added, removed, kept and rejected), "
+                        + "with the evidence behind it: the source and NCBI Gene IDs with the 1:1 / N:1 shape, the Ensembl xref and UniProt state "
+                        + "and the ZFIN genes they name, the Ensembl biotype and ZFIN type, build 55. \"Link before this run\" is the link ZFIN had "
+                        + "before the run: a removed link shows a link that is gone now, a newly loaded one shows none. Type a ZFIN ID, a symbol or "
+                        + "an ENSDARG in the filter box. ENSDARGs with no gene (NO_NCBI_CANDIDATE) are in the table, too. The gene links to its ZFIN page."))
                 .addTable(t);
+    }
+
+    /**
+     * The identifying columns are html cells that do not break inside a word (the viewer lets any cell break anywhere, which in a
+     * table this wide cuts ENSDARGs and ZDB IDs to one or two letters per line); the evidence text takes the squeeze instead.
+     * Values are escaped. The gene is a link to the ZFIN gene page.
+     */
+    static String noBreak(String column, String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        String text = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+        String nowrap = "white-space:nowrap";
+        return switch (column) {
+            case "gene" -> "<a href=\"" + pageUrlTemplate().replace("{value}", text) + "\" target=\"_blank\" rel=\"noopener\" style=\"" + nowrap + "\">" + text + "</a>";
+            case "assembly" -> "<span style=\"" + nowrap + ";display:inline-block;min-width:5.5em\">" + text + "</span>";
+            case "symbol" -> "<span style=\"" + nowrap + ";display:inline-block;min-width:4.5em\">" + text + "</span>";
+            case "ensdarg", "outcome" -> "<span style=\"" + nowrap + "\">" + text + "</span>";
+            default -> value;
+        };
     }
 
     /** Before and after, in the layout of the GAF report's totals (Before, After, Net change, % change) plus Added and Removed. */
@@ -200,7 +223,8 @@ final class EnsemblReportBuilder {
     private static Report.TableSchema byGeneSchema() {
         Report.TableSchema schema = new Report.TableSchema().description("One row per ENSDARG and ZFIN gene the load decided something about.");
         for (String[] c : EnsemblByGene.COLUMNS) {
-            schema.addColumn(c[0].equals("gene") ? ReportTable.Column.of("gene", c[1], "gene") : ReportTable.Column.of(c[0], c[1]));
+            boolean html = c[0].equals("gene") || c[0].equals("assembly") || c[0].equals("symbol") || c[0].equals("ensdarg") || c[0].equals("outcome");
+            schema.addColumn(html ? ReportTable.Column.of(c[0], c[1], "html") : ReportTable.Column.of(c[0], c[1]));
         }
         return schema;
     }
@@ -209,6 +233,7 @@ final class EnsemblReportBuilder {
         return new Report.Definitions()
                 .field("gene", Report.FieldDef.link("ZFIN gene", pageUrlTemplate()))
                 .field("count", Report.FieldDef.number("Count"))
+                .field("html", Report.FieldDef.html("Text that does not break inside a word"))
                 .tableSchema(SCHEMA_ROWS, new Report.TableSchema()
                         .description("One row per gene or transcript the load decided something about. The ZFIN gene links to its ZFIN page. "
                                 + "Every row is also in ensembl_load_report.csv.")
@@ -226,6 +251,7 @@ final class EnsemblReportBuilder {
                 .category(CAT_NOT_LOADED, new Report.CategoryDef().label("Not loaded").icon("⛔").order(3).description("Candidates the load rejected."))
                 .category(CAT_CHECK, new Report.CategoryDef().label("Check").icon("⚠️").order(4).description("Left as they were; a curator should look."))
                 .category(CAT_ERROR, new Report.CategoryDef().label("Problem").icon("❌").order(5).description("An aborted, skipped or failed assembly."))
+                .category(CAT_RUN, new Report.CategoryDef().label("Run").icon("🧬").order(7))
                 .category(CAT_INFO, new Report.CategoryDef().label("Info").icon("ℹ️").order(6).description("Nothing was changed."));
     }
 }

@@ -33,12 +33,14 @@ import java.util.*;
  * {@code gene_mismatch}: the history lists the z11 ID with a ZFIN gene that ZFIN does not have it on now (ZFIN has it on some other
  * gene); {@code zfin_db_multi_gene}: ZFIN has the z11 ID on more than one gene.
  *
- * <p><b>Worked example.</b> ZFIN gene ZDB-GENE-060929-864 has NCBI Gene ID 767710. The history has 767710 with the z11 ID
- * ENSDARG00000002377 (build 54), the z12tu ID ENSDARG00160012993 (build 55) and the z12ab ID ENSDARG00180000318 (build 57).
- * ZFIN has the z11 ID on that gene now. The z11 and the z12tu ID share the NCBI gene (and the ZFIN gene, and the {@code zfin_db}
- * rule), so they are linked. The z12tu and the z12ab ID share the NCBI gene too. The z11 ID and the z12ab ID were never listed
- * together, so there is no direct link, but the hop gives the row z11 ENSDARG00000002377, z12tu ENSDARG00160012993, z12ab
- * ENSDARG00180000318. For a gene with no NCBI Gene ID at all, the matcher uses this row: the gene's z11 ID maps to the z12 ID.
+ * <p><b>Worked example</b> (a real gene the load keeps through the bridge, {@code KEPT_Z11_BRIDGE}). ZFIN gene
+ * ZDB-GENE-110411-199 (si:ch211-274k16.2) has no NCBI Gene ID in ZFIN, so the matcher cannot go through NCBI's gene2ensembl; it uses
+ * this mapping instead. ZFIN has the GRCz11 ID ENSDARG00000093862 on it. The history lists the gene with the z12tu ID ENSDARG00160028400
+ * (build 55, NCBI Gene 100002907), so {@code zfin_db} links the z11 ID to that z12tu ID. The history never lists the z11 ID with the z12ab
+ * ID, so there is no direct z11-z12ab link. But from build 56 the z12tu ID sits on NCBI Gene 147831474 (NCBI renumbered the gene), and
+ * from build 57 that same NCBI gene holds the z12ab ID ENSDARG00180047865: the z12tu-z12ab pair is linked by {@code ncbi_gene}. The hop
+ * joins them into one row: z11 ENSDARG00000093862, z12tu ENSDARG00160028400, z12ab ENSDARG00180047865. Without the hop this gene would
+ * get no z12ab link. A gene that does have an NCBI Gene ID never needs the mapping.
  *
  * <p>Only what the load uses is built: the rows, their conflict flags and the genes behind a conflict (as ZDB IDs).
  */

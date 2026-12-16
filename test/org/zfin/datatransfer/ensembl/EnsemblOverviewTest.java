@@ -60,7 +60,7 @@ public class EnsemblOverviewTest {
         assertEquals("+1", new EnsemblOverview.Row("x", 2, 3, 1, 0).netText());
         // the gene links come before the transcript rows
         var labels = o.rows().stream().map(EnsemblOverview.Row::label).toList();
-        assertTrue(labels.indexOf("Gene links on z12tu") < labels.indexOf("ENSDART transcripts, total (a transcript on two assemblies counts once)"));
+        assertTrue(labels.indexOf("Gene links on z12tu") < labels.indexOf("ENSDART transcripts, total"));
     }
 
     @Test

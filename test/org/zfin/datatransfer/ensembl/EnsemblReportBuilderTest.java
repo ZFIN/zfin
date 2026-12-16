@@ -99,9 +99,17 @@ public class EnsemblReportBuilderTest {
         ReportNode node = EnsemblReportBuilder.byGeneNode(List.of(a, b));
         assertEquals(2, node.getCount().intValue());
         var rows = node.getTables().get(0).getRows();
-        assertEquals("ZDB-GENE-1", rows.get(0).get("gene"));
-        assertEquals("ENSDARG9", rows.get(1).get("ensdarg"));
-        assertEquals("NO_NCBI_CANDIDATE", rows.get(1).get("outcome"));
+        assertTrue(rows.get(0).get("gene").toString().contains(">ZDB-GENE-1</a>"));        // an html link to the gene page, filterable by its text
+        assertTrue(rows.get(0).get("gene").toString().contains("href=\"") && rows.get(0).get("gene").toString().contains("/ZDB-GENE-1\""));
+        assertTrue(rows.get(1).get("ensdarg").toString().contains(">ENSDARG9</span>"));
+        assertEquals("", rows.get(1).get("gene"));
+        assertEquals("&lt;a&gt;", EnsemblReportBuilder.noBreak("symbol", "<a>").replaceAll("<[^>]*>", ""));
+        assertTrue(rows.get(1).get("outcome").toString().contains(">NO_NCBI_CANDIDATE</span>"));
+        assertEquals(7, EnsemblByGene.COLUMNS.length);   // seven columns, so it fits
+        // not the INFO category ("Nothing was changed."), and the root does not count the By gene rows a second time
+        assertNotEquals("INFO", node.getCategoryRef());
+        Report report = EnsemblReportBuilder.build(INFO, List.of(a, b), null);
+        assertEquals(2, report.getRoot().getCount().intValue());   // the two assemblies' rows, not 4
     }
 
     @Test
