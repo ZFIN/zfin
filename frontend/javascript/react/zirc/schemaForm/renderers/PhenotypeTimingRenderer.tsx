@@ -23,13 +23,14 @@ import { viewConfigFrom } from '../useViewConfig';
  * Control, the schema title is the only place that label can live, and
  * hardcoding it here made the schema change invisible.
  *
- * <p>The hpf/dpf/mpf unit toggle is purely UI state. The wire format is
- * always integer hpf — selecting 'dpf' multiplies by 24 on input and
- * divides by 24 on display; 'mpf' (ZFIN-10632) does the same with a
- * 30-day month, 720 hpf. The unit is not stored, so the form opens in
- * the largest unit both stored values are whole numbers of (see
- * {@link unitFor}): 3 mpf saved as 2160 hpf reopens as 3 mpf, not 2160 hpf.
- * The read-only view uses the same rule. {@code stage} is server-derived in the
+ * <p>The values are always integer hpf on the wire — selecting 'dpf'
+ * multiplies by 24 on input and divides by 24 on display; 'mpf'
+ * (ZFIN-10632) does the same with a 30-day month, 720 hpf. The unit picked
+ * on the toggle is saved as {@code timeUnit} (ZFIN-10671), so the form and
+ * the read-only view show the window in the unit it was entered in: 48 hpf
+ * stays 48 hpf. A phenotype saved before the unit was stored has none; it
+ * opens in the largest unit both values are whole numbers of (see
+ * {@link unitFor}). {@code stage} is server-derived in the
  * legacy code path; here it's a read-only echo (TODO: re-derive
  * once the STAGE lookup is wired in).
  */
@@ -38,10 +39,12 @@ function PhenotypeTimingRenderer({ data, handleChange, path, config, label }: Co
     const root = (ctx.core?.data ?? {}) as {
         hpfStart?: number | null;
         hpfEnd?: number | null;
+        timeUnit?: string | null;
         stage?: string | null;
     };
     const hpfStart = (data ?? null) as number | null;
     const hpfEnd = root.hpfEnd ?? null;
+    const savedUnit = root.timeUnit ?? null;
     const stage = root.stage ?? null;
     const view = viewConfigFrom(config);
     // JsonForms derives `label` from the schema title. Fall back to the old
@@ -49,7 +52,7 @@ function PhenotypeTimingRenderer({ data, handleChange, path, config, label }: Co
     const rowLabel = label || 'Timing';
 
     if (view.readonly) {
-        const shown = unitFor(hpfStart, hpfEnd);
+        const shown = shownUnit(savedUnit, hpfStart, hpfEnd);
         const startDisplay = hpfStart == null ? '—' : `${hpfToDisplay(hpfStart, shown)} ${shown}`;
         const endDisplay = hpfEnd == null ? '' : ` – ${hpfToDisplay(hpfEnd, shown)} ${shown}`;
         return (
@@ -68,9 +71,14 @@ function PhenotypeTimingRenderer({ data, handleChange, path, config, label }: Co
     }
 
     const endPath = path.replace(/hpfStart$/, 'hpfEnd');
-    // Picked once, from the values the form opened with; after that the
-    // curator's choice stands, so committing 48 in hpf doesn't flip to dpf.
-    const [unit, setUnit] = React.useState<Unit>(() => unitFor(hpfStart, hpfEnd));
+    const unitPath = path.replace(/hpfStart$/, 'timeUnit');
+    // Picked once, from what the form opened with; after that the curator's
+    // choice stands, so committing 48 in hpf doesn't flip to dpf.
+    const [unit, setUnit] = React.useState<Unit>(() => shownUnit(savedUnit, hpfStart, hpfEnd));
+    const chooseUnit = (u: Unit) => {
+        setUnit(u);
+        if (u !== savedUnit) {handleChange(unitPath, u);}
+    };
     const [startDraft, setStartDraft] = React.useState<string>(hpfToDisplay(hpfStart, unit));
     const [endDraft, setEndDraft] = React.useState<string>(hpfToDisplay(hpfEnd, unit));
 
@@ -106,7 +114,7 @@ function PhenotypeTimingRenderer({ data, handleChange, path, config, label }: Co
                                         name={unitGroupName}
                                         value={u}
                                         checked={unit === u}
-                                        onChange={() => setUnit(u)}
+                                        onChange={() => chooseUnit(u)}
                                     />
                                     <label className='form-check-label' htmlFor={id}>{u}</label>
                                 </div>
@@ -151,6 +159,20 @@ const UNITS: readonly Unit[] = ['hpf', 'dpf', 'mpf'];
 
 /** Hours per unit. A month is taken as 30 days (ZFIN-10632). */
 const HOURS: Record<Unit, number> = { hpf: 1, dpf: 24, mpf: 30 * 24 };
+
+/**
+ * The unit to show the window in: the one it was entered in when that was
+ * saved (ZFIN-10671), otherwise the one {@link unitFor} works out.
+ */
+export function shownUnit(
+    saved: string | null | undefined, ...hpfValues: Array<number | null | undefined>
+): Unit {
+    return isUnit(saved) ? saved : unitFor(...hpfValues);
+}
+
+function isUnit(value: string | null | undefined): value is Unit {
+    return (UNITS as readonly string[]).includes(value ?? '');
+}
 
 /**
  * The largest unit in which every non-null value is a whole number, or hpf

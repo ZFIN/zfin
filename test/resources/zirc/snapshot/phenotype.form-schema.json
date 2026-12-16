@@ -68,6 +68,11 @@
         "title" : "Stage",
         "type" : [ "string", "null" ]
       },
+      "timeUnit" : {
+        "maxLength" : 3,
+        "title" : "Unit",
+        "type" : [ "string", "null" ]
+      },
       "type" : {
         "maxLength" : 255,
         "title" : "Phenotype type",
