@@ -231,10 +231,15 @@ services:
         required: false
     build: ./tomcat/
     image: ghcr.io/zfin/zfin-tomcat:${ZFIN_RELEASE}${DOCKER_ARCH:-}
+    # Cap = heap + ~4g off-heap (metaspace, stacks, buffers, code cache), so the kernel OOMs
+    # Tomcat rather than picking Postgres or Solr. Sized for PROD (20g heap + 4g).
+    mem_limit: ${DOCKER_TOMCAT_MEM_LIMIT:-24g}
     environment:
       CATALINA_BASE: /opt/zfin/catalina_bases/zfin.org
       INSTANCE: docker
-      CATALINA_OPTS: -Xms2048m -Xmx8192m -Xss2m
+      # Defaults are sized for PROD (20g heap). Any other host sets DOCKER_TOMCAT_XMX and
+      # DOCKER_TOMCAT_MEM_LIMIT lower in its .env; the limit moves with the heap (heap + ~4g).
+      CATALINA_OPTS: -Xms${DOCKER_TOMCAT_XMS:-2048m} -Xmx${DOCKER_TOMCAT_XMX:-20g} -Xss2m
       UMASK: "002"
       TZ: ${TZ}
     volumes:
@@ -261,10 +266,15 @@ services:
     build: ./tomcat/
     profiles:
       - debug
+    # Cap = heap + ~4g off-heap (metaspace, stacks, buffers, code cache), so the kernel OOMs
+    # Tomcat rather than picking Postgres or Solr. Sized for PROD (20g heap + 4g).
+    mem_limit: ${DOCKER_TOMCAT_MEM_LIMIT:-24g}
     environment:
       CATALINA_BASE: /opt/zfin/catalina_bases/zfin.org
       INSTANCE: docker
-      CATALINA_OPTS: -Xms2048m -Xmx8192m -Xss2m
+      # Defaults are sized for PROD (20g heap). Any other host sets DOCKER_TOMCAT_XMX and
+      # DOCKER_TOMCAT_MEM_LIMIT lower in its .env; the limit moves with the heap (heap + ~4g).
+      CATALINA_OPTS: -Xms${DOCKER_TOMCAT_XMS:-2048m} -Xmx${DOCKER_TOMCAT_XMX:-20g} -Xss2m
       UMASK: "002"
       TZ: ${TZ}
       JPDA_ADDRESS: "*:5000"

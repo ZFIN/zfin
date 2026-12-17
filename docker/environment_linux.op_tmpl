@@ -24,3 +24,13 @@ OPENIDC_CLIENTID=zfin.org
 OPENIDC_CLIENTSECRET="op://Common/OPENIDC_CLIENTSECRET/password"
 DOCKER_HTTPD_HTTP_PORT=8080-8089
 DOCKER_HTTPD_HTTPS_PORT=8443-8452
+
+# Tomcat heap and container memory limit. The compose defaults (20g heap / 24g limit) are
+# sized for PRODUCTION. Non-production VMs: uncomment and set lower, e.g. 8192m / 12g (check
+# the host's RAM first). The limit must always be heap + ~4g.
+#DOCKER_TOMCAT_XMS=2048m
+#DOCKER_TOMCAT_XMX=8192m
+#DOCKER_TOMCAT_MEM_LIMIT=12g
+# Solr heap and container memory limit. The defaults (12g / 16g) are sized for production too.
+#DOCKER_SOLR_HEAP=12g
+#DOCKER_SOLR_MEM_LIMIT=16g
