@@ -70,24 +70,19 @@ Called from `regen.sh`. Uses timestamped `_old_` naming with cleanup support.
 
 **Purpose**: Maps genes/MOs to fish experiments for expression data queries. Powers the expression search interface.
 
-### Managed by `refreshPhenotypeMart.sql`
+### Managed by `regen_phenotype_mart()`
 
-Called from the phenotype mart warehouse refresh (not `regen.sh`). Uses timestamped `_old_` naming with cleanup support. Wrapped in a `DO $$` block rather than a named function.
+Called from the phenotype mart warehouse refresh (`regenPhenotypeMart.sh`, Jenkins `Regenerate-Phenotype-Mart_d`), not `regen.sh`. No table swap: the live tables are updated in place (ZFIN-10350).
 
-| Live Table | Staging Table | Source File |
-|------------|---------------|-------------|
-| `phenotype_source_generated` | `phenotype_source_generated_temp` | `server_apps/DB_maintenance/warehouse/phenotypeMart/refreshPhenotypeMart.sql` |
-| `phenotype_observation_generated` | `phenotype_observation_generated_temp` | (same file) |
-| `phenotype_generated_curated_mapping` | `phenotype_generated_curated_mapping_temp` | (same file) |
+| Live Table | Source File |
+|------------|-------------|
+| `phenotype_source_generated` | `lib/DB_functions/regen_phenotype_mart.sql` |
+| `phenotype_observation_generated` | (same file) |
+| `phenotype_generated_curated_mapping` | (same file) |
 
 **Purpose**: The phenotype data mart. `phenotype_source_generated` holds source-level facts (genox, figure, stages). `phenotype_observation_generated` holds observation-level facts (entities, quality, relations). `phenotype_generated_curated_mapping` maps generated records to curated source IDs.
 
-**FK dependency order**: These tables have foreign key relationships, so the swap order matters:
-1. `phenotype_generated_curated_mapping` (no inbound FKs — renamed first)
-2. `phenotype_observation_generated` (has FK to `phenotype_source_generated`)
-3. `phenotype_source_generated` (parent — renamed after children are detached)
-
-Each table also has a `*_bkup` table that is populated before the swap as a safety net.
+**One transaction**: `SELECT regen_phenotype_mart();` builds the desired rows into real temp tables (`ON COMMIT DROP`; nothing permanent), refuses to go on if any of the three builds is empty, then applies them to the live tables by natural key (insert new, update changed names, delete gone), keeping `pg_id`/`psg_id` stable. The live tables are not locked or written until the build is done, and a failure anywhere leaves them untouched. The permanent `*_temp` / `*_staging` tables are gone (ZFIN-10650); the live tables now own the id sequences.
 
 ### Using Older Simple Rename (No Timestamp, No Cleanup)
 
