@@ -248,7 +248,7 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
 
     // Store the legacy Vega matches before the load for comparison after
     private HashSet<DBLinkSlimDTO> legacyVegaMatches = new HashSet<>();
-    private HashSet<String> legacyVegaDblinkIds = new HashSet<>();  // dblink_zdb_id values for deletion
+    private Map<String, String> legacyVegaAccessionByDblinkId = new LinkedHashMap<>();  // dblink_zdb_id -> NCBI Gene ID, for the delete list
 
     private Long START_TIMESTAMP = time();
     private Long STEP_TIMESTAMP = 0L;
@@ -329,19 +329,20 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         captureLegacyVegaMatches();
         printTimingInformation(50);
 
-        // Remove legacy Vega matches BEFORE any native SQL runs,
-        // otherwise SQL may delete them first causing StaleStateException
-        removeLegacyVegaMatchesFromDB();
-        printTimingInformation(60);
-
+        // ZFIN-10368: the legacy Vega links are no longer deleted here and re-added later. They go on the delete list
+        // (below), and loadNCBIgeneAccs.sql keeps the ones this run re-asserts, re-attributes the superseded ones and
+        // deletes the contradicted ones.
         prepareNCBIgeneLoadDatabaseQuery();
         printTimingInformation(80);
+
+        addLegacyVegaLinksToDeleteList();
+        printTimingInformation(85);
 
         getMetricsOfDbLinksToDelete();
         printTimingInformation(90);
 
-        //Do we want to remove all Ensembl matches before proceeding?
-        removeEnsemblMatchesFromDB();
+        // ZFIN-10368: only reports what the run replaces; the supplement links are on the delete list already.
+        writeEnsemblMatchesReplacedByRunReport();
 
         readZfinGeneInfoFile();
         printTimingInformation(100);
@@ -569,10 +570,15 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
     }
 
     /**
-     * Remove all Ensembl matches from the database. This includes anything in db_link with the recattrib source of
-     * pubMappedbasedOnNCBISupplement and the fdbcont of Vega, GenBank RNA, GenPept, GenBank DNA, RefSeq RNA, RefSeq Peptide (all the types we handle in this load)
+     * List the Ensembl-supplement matches the run replaces: anything in db_link with a supplement publication as its
+     * recattrib source and the fdbcont of NCBI Gene ID, Vega, GenBank RNA, GenPept, GenBank DNA, RefSeq RNA, RefSeq
+     * peptide or RefSeq DNA, written to removed_ensembl.csv.
+     *
+     * <p>ZFIN-10368: this used to delete them (and their reference_protein rows) so the SQL could insert them again.
+     * They are attributed to load-managed publications, so they are on the delete list already; loadNCBIgeneAccs.sql
+     * keeps the ones the run finds again and deletes the rest. The file name stays for the report and the archive.
      */
-    private void removeEnsemblMatchesFromDB() {
+    private void writeEnsemblMatchesReplacedByRunReport() {
         List<String> contIDs = List.of(
                 FDCONT_NCBI_GENE_ID,
                 FDCONT_VEGA,
@@ -602,7 +608,7 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         selectQuery.setParameter(1, contIDs);
         selectQuery.setParameter(2, NCBI_SUPPLEMENT_PUBS);
         List<Tuple> results = selectQuery.getResultList();
-        System.out.println("Found " + results.size() + " Ensembl matched db links to remove from the database");
+        System.out.println("Found " + results.size() + " Ensembl matched db links that this run replaces (kept or deleted by the load SQL)");
         try {
             Files.writeString(workingDir.toPath().resolve("removed_ensembl.csv"),
                     "dblink_zdb_id,dblink_acc_num,dblink_fdbcont_zdb_id,recattrib_source_zdb_id\n" +
@@ -617,41 +623,6 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-
-        String referenceProteinDeleteSql = """
-            DELETE FROM reference_protein
-            WHERE rp_dblink_zdb_id IN (
-                SELECT
-                    dblink_zdb_id
-                FROM
-                    db_link
-                    JOIN record_attribution ON recattrib_data_zdb_id = dblink_zdb_id
-                WHERE
-                    dblink_fdbcont_zdb_id in (?)
-                    AND recattrib_source_zdb_id in (?));
-            """;
-        NativeQuery rpQuery = currentSession().createNativeQuery(referenceProteinDeleteSql);
-        rpQuery.setParameter(1, contIDs);
-        rpQuery.setParameter(2, NCBI_SUPPLEMENT_PUBS);
-        rpQuery.executeUpdate();
-
-        String sql = """
-            DELETE FROM zdb_active_data
-            WHERE zactvd_zdb_id IN (
-                SELECT
-                    dblink_zdb_id
-                FROM
-                    db_link
-                    JOIN record_attribution ON recattrib_data_zdb_id = dblink_zdb_id
-                WHERE
-                    dblink_fdbcont_zdb_id in (?)
-                    AND recattrib_source_zdb_id in (?));
-            """;
-
-        NativeQuery query = currentSession().createNativeQuery(sql);
-        query.setParameter(1, contIDs);
-        query.setParameter(2, NCBI_SUPPLEMENT_PUBS);
-        query.executeUpdate();
         flushAndCommitCurrentSession();
     }
 
@@ -1098,7 +1069,7 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         List<Tuple> results = query.list();
 
         HashSet<DBLinkSlimDTO> dtos = new HashSet<>();
-        HashSet<String> dblinkIds = new HashSet<>();
+        Map<String, String> accessionByDblinkId = new LinkedHashMap<>();
 
         for (Tuple row : results) {
             String geneId = row.get(0, String.class);
@@ -1109,33 +1080,56 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
             dto.setDataZdbID(geneId);
             dto.setAccession(accession);
             dtos.add(dto);
-            dblinkIds.add(dblinkId);
+            accessionByDblinkId.put(dblinkId, accession);
 
             legacyVegaMap.put(geneId, accession);
         }
 
         legacyVegaMatches = dtos;
-        legacyVegaDblinkIds = dblinkIds;
+        legacyVegaAccessionByDblinkId = accessionByDblinkId;
 
         print(LOG, "Captured " + legacyVegaMatches.size() + " legacy Vega matches for potential reintroduction.\n");
     }
 
-    private void removeLegacyVegaMatchesFromDB() {
-        if (legacyVegaDblinkIds.isEmpty()) {
-            print(LOG, "No legacy Vega matches to remove.\n");
+    /**
+     * Put the legacy Vega links on the delete list, in toDelete.unl and in tmp_pre_ncbi_gene_delete (ZFIN-10368).
+     *
+     * <p>The Vega publication is not load-managed, so prepareNCBIgeneLoad.sql leaves its links out of the delete list.
+     * They used to be deleted before it ran and re-added from the load list; now loadNCBIgeneAccs.sql decides: a link
+     * this run re-asserts (same gene, accession, foreign db) is kept with its id, info and date; one a stronger strategy
+     * also found keeps its id and moves to that publication; one this run contradicts has no load row and is deleted.
+     *
+     * <p>tmp_pre_ncbi_gene_delete matters too: the Ensembl-supplement strategy skips a gene that already has an NCBI Gene
+     * link not in that table, so without these ids a gene with only a Vega link would lose its supplement mapping.
+     */
+    private void addLegacyVegaLinksToDeleteList() {
+        if (legacyVegaAccessionByDblinkId.isEmpty()) {
+            print(LOG, "No legacy Vega matches to put on the delete list.\n");
             return;
         }
-        print(LOG, "Removing " + legacyVegaDblinkIds.size() + " legacy Vega db_links from database.\n");
+        Map<String, String> appended;
+        try {
+            appended = NcbiDeleteList.append(new File(workingDir, "toDelete.unl"), legacyVegaAccessionByDblinkId);
+        } catch (IOException e) {
+            reportErrAndExit("Notify : NCBI gene load :: could not add the legacy Vega links to toDelete.unl: " + e.getMessage());
+            return;
+        }
 
-        // Use native SQL for efficient bulk delete - avoids loading entities into Hibernate session
-        String sql = "DELETE FROM zdb_active_data WHERE zactvd_zdb_id = :dblinkId";
+        String sql = """
+            INSERT INTO tmp_pre_ncbi_gene_delete (dblink_zdb_id, dblink_acc_num)
+            SELECT :dblinkId, :accession
+             WHERE NOT EXISTS (SELECT 1 FROM tmp_pre_ncbi_gene_delete WHERE dblink_zdb_id = :dblinkId)
+            """;
         HibernateUtil.createTransaction();
-        for (String dblinkId : legacyVegaDblinkIds) {
+        for (Map.Entry<String, String> link : legacyVegaAccessionByDblinkId.entrySet()) {
             currentSession().createNativeQuery(sql)
-                .setParameter("dblinkId", dblinkId)
-                .executeUpdate();
+                    .setParameter("dblinkId", link.getKey())
+                    .setParameter("accession", link.getValue())
+                    .executeUpdate();
         }
         HibernateUtil.flushAndCommitCurrentSession();
+        print(LOG, "Put " + appended.size() + " legacy Vega db_links on the delete list (" + legacyVegaAccessionByDblinkId.size()
+                + " captured); the SQL keeps those this run re-asserts.\n");
     }
 
     private void prepareNCBIgeneLoadDatabaseQuery() {
@@ -3922,8 +3916,9 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
      * Summarise how many NCBI Gene IDs each matching strategy produced, plus the funnel
      * that narrows the Ensembl-supplement candidate list down to what actually loads.
      *
-     * <p>The load rebuilds each strategy from scratch every run — the supplement links are
-     * deleted outright by {@code removeEnsemblMatchesFromDB()} before being re-derived —
+     * <p>The load derives each strategy from scratch every run — the supplement links are
+     * on the delete list and are kept or deleted by the incremental match in
+     * loadNCBIgeneAccs.sql according to what this run re-derives —
      * so a strategy that quietly under-produces silently drops thousands of links, and
      * with them the annotation statuses derived from them. Putting the per-run
      * tallies next to each other makes that visible in the report instead of only in
