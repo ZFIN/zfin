@@ -75,6 +75,15 @@ public abstract class UiIndexer<Entity> extends Thread {
         List<Entity> output = createInputOutput();
         logIndexerTask(getIndexerTask(IndexerTask.Type.INPUT_OUTPUT), false);
 
+        if (appliesInPlace()) {
+            // ZFIN-10368: bring the tables to the desired state with deletes/updates/inserts
+            // instead of emptying them and saving every entity again (see applyInPlace).
+            logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), true);
+            applyInPlace(output);
+            logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), false);
+            return output.size();
+        }
+
         logIndexerTask(getIndexerTask(IndexerTask.Type.DELETE), true);
         cleanUiTables();
         logIndexerTask(getIndexerTask(IndexerTask.Type.DELETE), false);
@@ -83,6 +92,20 @@ public abstract class UiIndexer<Entity> extends Thread {
         persistOutput(output);
         logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), false);
         return output.size();
+    }
+
+    /**
+     * Indexers that return true here update their tables in place (applyInPlace) and keep
+     * the surrogate ids and creation dates of rows that did not change. All others keep the
+     * old behaviour: cleanUiTables() followed by persistOutput().
+     */
+    protected boolean appliesInPlace() {
+        return false;
+    }
+
+    /** Apply the desired state to the live tables; only called when appliesInPlace() is true. */
+    protected void applyInPlace(List<Entity> desired) {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " does not apply in place");
     }
 
     private IndexerTask getIndexerTask(IndexerTask.Type type) {

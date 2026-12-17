@@ -20,6 +20,7 @@ import org.zfin.repository.PaginationResultFactory;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.containsIgnoreCase;
 import static org.zfin.util.ZfinCollectionUtils.firstInEachGrouping;
@@ -196,15 +197,17 @@ public class HibernateDiseasePageRepository implements DiseasePageRepository {
             query.setParameter("term", term);
         }
         PaginationResult<ChebiPhenotypeDisplay> result = PaginationResultFactory.createResultFromScrollableResultAndClose(bean, query.scroll());
-        // make phenotypeStatementWarehouse objects a unique list
-        result.getPopulatedResults().forEach(chebiPhenotypeDisplay -> {
+        // make phenotypeStatementWarehouse objects a unique list. Work on copies: setting the list on the
+        // managed entity made Hibernate rewrite ui.chebi_phenotype_warehouse_association at commit.
+        List<ChebiPhenotypeDisplay> displayed = result.getPopulatedResults().stream().map(chebiPhenotypeDisplay -> {
             var psws = chebiPhenotypeDisplay.getPhenotypeStatements();
             psws = firstInEachGrouping(psws, PhenotypeStatementWarehouse::getDisplayName);
             if (StringUtils.isNotEmpty(filterPhenotype)) {
                 psws = psws.stream().filter(p -> containsIgnoreCase(p.getDisplayName(), filterPhenotype)).toList();
             }
-            chebiPhenotypeDisplay.setPhenotypeStatements(psws);
-        });
+            return chebiPhenotypeDisplay.copyForDisplay(psws);
+        }).collect(Collectors.toList());
+        result = new PaginationResult<>(result.getTotalCount(), result.getStart(), displayed);
         return result;
     }
 
