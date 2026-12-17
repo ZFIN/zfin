@@ -44,6 +44,7 @@ import org.zfin.marker.MergeMarkerUnitTest;
 import org.zfin.marker.presentation.DbLinkDisplayComparatorTest;
 import org.zfin.marker.presentation.MarkerPresentationTest;
 import org.zfin.mutant.PhenotypeServiceTest;
+import org.zfin.indexer.UiIndexerEmptyResultTest;
 import org.zfin.mutant.presentation.ChebiPhenotypeDisplayTest;
 import org.zfin.mutant.PhenotypeStatementTest;
 import org.zfin.mutant.PhenotypeStructureTest;
@@ -89,6 +90,7 @@ import org.zfin.util.*;
         //BlastNonDBTest.class,
         BlastPresentationServiceTest.class,
         ChebiPhenotypeDisplayTest.class,
+        UiIndexerEmptyResultTest.class,
         CurationExperimentTest.class,
         DatabaseServiceTest.class,
         DbLinkDisplayComparatorTest.class,

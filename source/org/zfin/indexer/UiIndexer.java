@@ -59,6 +59,10 @@ public abstract class UiIndexer<Entity> extends Thread {
             indexerInfo.setCount(numberOfRecords);
             logIndexerInfo(infoDAO, false);
             helper.addQuickReport(getLogPrefix() + " 0. End");
+        } catch (EmptyResultException e) {
+            // ZFIN-10368: not swallowed like the other failures; main() fails the run after the other indexers have run
+            log.error(e.getMessage());
+            throw e;
         } catch (Exception e) {
             e.printStackTrace();
             log.error(e.getMessage());
@@ -78,6 +82,9 @@ public abstract class UiIndexer<Entity> extends Thread {
         if (appliesInPlace()) {
             // ZFIN-10368: bring the tables to the desired state with deletes/updates/inserts
             // instead of emptying them and saving every entity again (see applyInPlace).
+            // An empty result means the source data is missing, and applying it would delete every row,
+            // so stop before anything is touched.
+            requireNotEmpty(output);
             logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), true);
             applyInPlace(output);
             logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), false);
@@ -92,6 +99,33 @@ public abstract class UiIndexer<Entity> extends Thread {
         persistOutput(output);
         logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), false);
         return output.size();
+    }
+
+    /** The tables an in-place indexer maintains, for the message when its result is empty. */
+    protected String inPlaceTableNames() {
+        return getClass().getSimpleName();
+    }
+
+    /**
+     * ZFIN-10368: an in-place indexer must not apply an empty result. An empty result means the source data is
+     * missing, and applying it would delete every row of the tables, so stop before anything is touched.
+     */
+    protected void requireNotEmpty(List<Entity> desired) {
+        requireNotEmpty(getLogPrefix(), inPlaceTableNames(), desired);
+    }
+
+    static void requireNotEmpty(String logPrefix, String tables, Collection<?> desired) {
+        if (desired.isEmpty()) {
+            throw new EmptyResultException(logPrefix + " the result for " + tables
+                + " is empty; refusing to apply it, the tables are unchanged");
+        }
+    }
+
+    /** Thrown when an in-place indexer's result is empty; makes the run fail (see main). */
+    public static class EmptyResultException extends RuntimeException {
+        public EmptyResultException(String message) {
+            super(message);
+        }
     }
 
     /**
@@ -239,9 +273,21 @@ public abstract class UiIndexer<Entity> extends Thread {
             }
         }
 
+        runIndexers(indexers, argumentSet);
+    }
+
+    /**
+     * Run the indexers named in argumentSet (all of them when it is empty), in order.
+     *
+     * <p>ZFIN-10368: an indexer that refuses an empty result does not stop the others; the run ends by throwing, so
+     * the Gradle task (createUIIndex, runPhenotypeIndexer), and with it the Jenkins job and regenPhenotypeMart.sh,
+     * fails instead of reporting success. Other failures are logged and swallowed as before.
+     */
+    static void runIndexers(Map<String, UiIndexer<?>> indexers, List<String> argumentSet) {
         IndexerRunDAO indexerRunDAO = new IndexerRunDAO();
         IndexerRun indexerRun = new IndexerRun();
         logRunIndexer(indexerRun, indexerRunDAO, true);
+        List<String> refused = new ArrayList<>();
         boolean isThreadedExecution = false; //is this always false?
         for (String type : indexers.keySet()) {
             if (argumentSet.size() == 0 || argumentSet.contains(type)) {
@@ -250,7 +296,11 @@ public abstract class UiIndexer<Entity> extends Thread {
                 } else {
                     UiIndexer<?> uiIndexer = indexers.get(type);
                     uiIndexer.indexerRun = indexerRun;
-                    uiIndexer.runIndex();
+                    try {
+                        uiIndexer.runIndex();
+                    } catch (EmptyResultException e) {
+                        refused.add(e.getMessage());
+                    }
                 }
             } else {
                 log.info("Not Starting indexer: " + type);
@@ -258,6 +308,9 @@ public abstract class UiIndexer<Entity> extends Thread {
         }
         logRunIndexer(indexerRun, indexerRunDAO, false);
 
+        if (!refused.isEmpty()) {
+            throw new EmptyResultException("UI indexing failed: " + String.join("; ", refused));
+        }
         log.info("Finished UI Indexing");
     }
 

@@ -102,6 +102,11 @@ public class PublicationExpressionIndexer extends UiIndexer<ExpressionTableRow> 
     }
 
     @Override
+    protected String inPlaceTableNames() {
+        return "ui.publication_expression_display";
+    }
+
+    @Override
     protected boolean appliesInPlace() {
         return !"false".equals(System.getProperty("zfin.uiIndexer.inPlace"));
     }

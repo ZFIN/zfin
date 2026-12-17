@@ -97,6 +97,11 @@ public class TermPhenotypeIndexer extends UiIndexer<FishStatistics> {
 
     private static final int BATCH = 2000;
 
+    @Override
+    protected String inPlaceTableNames() {
+        return "ui.term_phenotype_display (with ui.phenotype_warehouse_association and ui.phenotype_zfin_association)";
+    }
+
     /**
      * In place unless -Dzfin.uiIndexer.inPlace=false is given, which falls back to the old
      * clean-and-save path (a kill switch, and the oracle used to verify the in-place apply).

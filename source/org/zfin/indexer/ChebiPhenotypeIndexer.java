@@ -177,6 +177,11 @@ public class ChebiPhenotypeIndexer extends UiIndexer<ChebiPhenotypeDisplay> {
     private static final int BATCH = 2000;
 
     @Override
+    protected String inPlaceTableNames() {
+        return "ui.chebi_phenotype_display (with ui.chebi_phenotype_warehouse_association)";
+    }
+
+    @Override
     protected boolean appliesInPlace() {
         return !"false".equals(System.getProperty("zfin.uiIndexer.inPlace"));
     }
