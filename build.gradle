@@ -85,7 +85,6 @@ project.ext.set("targetroot", targetroot)
 project.ext.set("jacksonVersion", '2.15.2')
 
 def localFileDependencies = [
-        "home/WEB-INF/lib/agr_curation_api.jar",
         "home/WEB-INF/lib/bbop.jar",
         "home/WEB-INF/lib/blast-serialization-1.0-eclipse-transformed.jar",
         "home/WEB-INF/lib/gwt-servlet-jakarta-2.11.0.jar",
@@ -1374,6 +1373,11 @@ dependencies {
     implementation "wsdl4j:wsdl4j:1.6.2"
     implementation "xalan:serializer:2.7.1"
 
+    // Alliance curation API: only its LinkML DTO classes are used. Its POM pulls in the whole
+    // Quarkus server stack (Hibernate ORM, RESTEasy, AWS SDK, ...), which would clash with ours.
+    implementation("org.alliancegenome:agr_curation_api:v0.55.2") {
+        transitive = false
+    }
     implementation files(localFileDependencies)
 
     liquibaseRuntime "org.liquibase:liquibase-core:4.30.0"
