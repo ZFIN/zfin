@@ -11,7 +11,8 @@
 -- script's only remaining work is the pieces the refresh path doesn't cover:
 --
 --   §E. ENSDARG-fallback EnsemblStartEndLoader rows for genes whose ENSDARG
---       accession has no ENSDART transcript link.
+--       accession has no ENSDART transcript link, kept in line
+--       with the current data (stale ones are deleted, missing ones inserted).
 --   §H. zmp gbrowse-track tag (kept belt-and-suspenders for both ZMP pubs;
 --       the refresh handles ZDB-PUB-130425-4 — re-tagging it here is a no-op
 --       in steady state but acts as a fallback if refresh §H ever skips).
@@ -118,27 +119,31 @@ select count(*) from tmp_gene
 --     (PR #1619) for genes whose ENSDARG accession has no ENSDART transcript
 --     link (so refresh §D's ENSDART path produces nothing for them).
 --
---     The NOT EXISTS clause makes this idempotent — subsequent runs skip rows
---     already inserted. uk_sfclg_unique_location + ON CONFLICT doesn't help
---     here because that constraint covers sfclg_assembly and
---     sfclg_location_subsource, both NULL in fallback rows; PostgreSQL treats
---     NULLs in unique indexes as distinct, so the constraint doesn't fire on
---     rerun.
+--     ZFIN-10368: the fallback rows are kept in line with the query below, not just added to. The
+--     wanted set goes into tmp_sfclg_fallback_desired; fallback rows (evidence code ZDB-TERM-170419-250)
+--     that are no longer wanted are deleted, wanted ones that are missing are inserted, the rest keep
+--     their sfclg_pk_id and sfclg_date_created. A row stops being wanted when its gene gets an ENSDART
+--     transcript (refresh §D then writes the main-path row, which has no evidence code), when the
+--     ENSDARG db_link goes, or when its gff3 coordinates change. Before this, refresh §A deleted every
+--     Ensembl row daily and this section re-added the fallback set; refresh §M now leaves the
+--     evidence-coded rows alone, so this section has to remove the stale ones.
+--     A fallback row is not wanted where the main path already has a row for the same gene, accession
+--     and location (an Ensembl row without evidence code): refresh and this script find ENSDART
+--     transcripts through different mapping tables, so the two can disagree.
+--     Fallback rows on the AB / U / 0 chromosomes are not wanted either. Refresh §K drops every Ensembl
+--     row on them, so adding them here only made them come and go every day.
+--
+--     (Background: uk_sfclg_unique_location + ON CONFLICT does not help here, because that
+--     constraint covers sfclg_assembly and sfclg_location_subsource, both NULL in fallback rows;
+--     PostgreSQL treats NULLs in unique indexes as distinct, so it does not fire on rerun.)
 -- ----------------------------------------------------------------------------
-insert into sequence_feature_chromosome_location_generated (sfclg_data_Zdb_id,
-       	    			       sfclg_chromosome,
-				       sfclg_start,
-				       sfclg_end,
-				       sfclg_acc_num,
-				       sfclg_location_source,
-				       sfclg_fdb_db_id,sfclg_evidence_code)
-select distinct dblink_linked_recid,
-       		gff_seqname,
-		gff_start,
-		gff_end,
-		dblink_acc_num,
-		'EnsemblStartEndLoader',
-		fdb_db_pk_id, 'ZDB-TERM-170419-250'
+create temp table tmp_sfclg_fallback_desired as
+select distinct dblink_linked_recid as data_zdb_id,
+       gff_seqname as chromosome,
+       gff_start as start_pos,
+       gff_end as end_pos,
+       dblink_acc_num as acc_num,
+       fdb_db_pk_id as fdb_db_id
   from db_link, foreign_db, foreign_db_contains, gff3
   where dblink_fdbcont_zdb_id = fdbcont_zdb_id
   and dblink_acc_num = gff_id
@@ -146,25 +151,77 @@ select distinct dblink_linked_recid,
   and dblink_acc_num like 'ENSDARG%'
   and gff_feature = 'gene'
   -- Only include genes not already processed by the ENSDART logic in refresh §D
-  and dblink_linked_recid not in (
-    select distinct dblink_linked_recid
-    from db_link, tmp_gene, foreign_db_contains
-    where dblink_fdbcont_zdb_id = fdbcont_zdb_id
-    and dblink_acc_num = accnum1
+  and not exists (
+    select 1
+    from db_link l2, tmp_gene, foreign_db_contains f2
+    where l2.dblink_linked_recid = db_link.dblink_linked_recid
+    and l2.dblink_fdbcont_zdb_id = f2.fdbcont_zdb_id
+    and l2.dblink_acc_num = accnum1
   )
   -- don't include fdb_db_display_name = 'ExpressionAtlas'
   and fdb_db_pk_id != 91
-  -- skip rows we've already inserted (idempotence; see §E header)
+  -- refresh §K drops Ensembl rows on these chromosomes
+  and gff_seqname not in ('AB', 'U', '0')
+  -- the main path (refresh §D) already has this location
   and not exists (
-    select 1 from sequence_feature_chromosome_location_generated existing
-     where existing.sfclg_data_zdb_id = dblink_linked_recid
-       and existing.sfclg_location_source = 'EnsemblStartEndLoader'
-       and existing.sfclg_acc_num = dblink_acc_num
-       and existing.sfclg_chromosome = gff_seqname
-       and existing.sfclg_start = gff_start
-       and existing.sfclg_end = gff_end
-  )
-;
+    select 1 from sequence_feature_chromosome_location_generated main_row
+     where main_row.sfclg_data_zdb_id = dblink_linked_recid
+       and main_row.sfclg_location_source = 'EnsemblStartEndLoader'
+       and main_row.sfclg_evidence_code is null
+       and main_row.sfclg_acc_num = dblink_acc_num
+       and main_row.sfclg_chromosome = gff_seqname
+       and main_row.sfclg_start = gff_start
+       and main_row.sfclg_end = gff_end
+  );
+
+do $$
+declare
+  n_desired bigint;
+  n_deleted bigint;
+  n_inserted bigint;
+begin
+  select count(*) into n_desired from tmp_sfclg_fallback_desired;
+
+  delete from sequence_feature_chromosome_location_generated s
+   where s.sfclg_location_source = 'EnsemblStartEndLoader'
+     and s.sfclg_evidence_code = 'ZDB-TERM-170419-250'
+     and not exists (
+       select 1 from tmp_sfclg_fallback_desired d
+        where d.data_zdb_id = s.sfclg_data_zdb_id
+          and d.chromosome = s.sfclg_chromosome
+          and d.start_pos = s.sfclg_start
+          and d.end_pos = s.sfclg_end
+          and d.acc_num = s.sfclg_acc_num
+          and d.fdb_db_id = s.sfclg_fdb_db_id
+     );
+  get diagnostics n_deleted = row_count;
+
+  insert into sequence_feature_chromosome_location_generated (sfclg_data_Zdb_id,
+         	    			       sfclg_chromosome,
+  				       sfclg_start,
+  				       sfclg_end,
+  				       sfclg_acc_num,
+  				       sfclg_location_source,
+  				       sfclg_fdb_db_id,sfclg_evidence_code)
+  select d.data_zdb_id, d.chromosome, d.start_pos, d.end_pos, d.acc_num,
+         'EnsemblStartEndLoader', d.fdb_db_id, 'ZDB-TERM-170419-250'
+    from tmp_sfclg_fallback_desired d
+   where not exists (
+     select 1 from sequence_feature_chromosome_location_generated s
+      where s.sfclg_location_source = 'EnsemblStartEndLoader'
+        and s.sfclg_evidence_code = 'ZDB-TERM-170419-250'
+        and s.sfclg_data_zdb_id = d.data_zdb_id
+        and s.sfclg_chromosome = d.chromosome
+        and s.sfclg_start = d.start_pos
+        and s.sfclg_end = d.end_pos
+        and s.sfclg_acc_num = d.acc_num
+        and s.sfclg_fdb_db_id = d.fdb_db_id
+   );
+  get diagnostics n_inserted = row_count;
+
+  raise notice 'ZFIN-10368: sfclg ENSDARG fallback desired=% deleted=% inserted=%', n_desired, n_deleted, n_inserted;
+end
+$$;
 
 -- ----------------------------------------------------------------------------
 -- §F. REDUNDANCY REMOVED — handled by Refresh-GBrowse-Tracks_d §F
