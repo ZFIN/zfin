@@ -17,10 +17,11 @@ import java.util.zip.GZIPInputStream;
 
 /**
  * Reads the {@code xref.tsv(.gz)} Ensembl publishes beside each assembly's cDNA FASTA, for its ZFIN cross
- * references: the gene symbol and ZDB ID Ensembl has for an ENSDARG. A plain or gzipped file is accepted.
+ * references: the gene symbol and ZDB ID Ensembl has for an ENSDARG, and the UniProt accessions it lists for it. A plain or gzipped file is accepted.
  *
  * <p>The columns used are {@code gene_stable_id}, {@code xref_id}, {@code xref_label} and {@code db_name}, found by
- * header name; rows whose {@code db_name} is {@code ZFIN} and whose {@code xref_id} is a ZDB ID are kept.
+ * header name; rows whose {@code db_name} is {@code ZFIN} and whose {@code xref_id} is a ZDB ID are kept, and rows whose
+ * {@code db_name} starts {@code UniProtKB generic} (their {@code xref_id} is the accession).
  */
 public class EnsemblXrefFile {
 
@@ -32,7 +33,11 @@ public class EnsemblXrefFile {
         }
     }
 
+    /** db_name Ensembl gives the UniProt accessions it attaches to a gene (SwissProt and TrEMBL together). */
+    public static final String UNIPROT_DB_NAME_PREFIX = "UniProtKB generic";
+
     private final Map<String, Set<ZfinGene>> genesByEnsdarg = new HashMap<>();
+    private final Map<String, Set<String>> uniprotByEnsdarg = new HashMap<>();
 
     public static EnsemblXrefFile read(Path file) throws IOException {
         EnsemblXrefFile xref = new EnsemblXrefFile();
@@ -68,16 +73,41 @@ public class EnsemblXrefFile {
         String line;
         while ((line = reader.readLine()) != null) {
             String[] f = line.split("\t", -1);
-            if (f.length <= widest || !"ZFIN".equals(f[db]) || !f[id].startsWith("ZDB-")) {
+            if (f.length <= widest) {
                 continue;
             }
-            genesByEnsdarg.computeIfAbsent(f[gene], k -> new TreeSet<>()).add(new ZfinGene(f[id], f[label]));
+            if (f[db].startsWith(UNIPROT_DB_NAME_PREFIX) && !f[id].isBlank()) {
+                uniprotByEnsdarg.computeIfAbsent(f[gene], k -> new TreeSet<>()).add(f[id]);
+            } else if ("ZFIN".equals(f[db]) && f[id].startsWith("ZDB-")) {
+                genesByEnsdarg.computeIfAbsent(f[gene], k -> new TreeSet<>()).add(new ZfinGene(f[id], f[label]));
+            }
         }
     }
 
     /** The ZFIN genes Ensembl gives this (unversioned) ENSDARG; empty if none. */
     public Set<ZfinGene> zfinGenes(String ensdarg) {
         return genesByEnsdarg.getOrDefault(ensdarg, Set.of());
+    }
+
+    /** The UniProt accessions Ensembl gives this (unversioned) ENSDARG; empty if none. */
+    public Set<String> uniprotAccessions(String ensdarg) {
+        return uniprotByEnsdarg.getOrDefault(ensdarg, Set.of());
+    }
+
+    /** Every ENSDARG with a UniProt accession, with its accessions. */
+    public Map<String, Set<String>> uniprotByEnsdarg() {
+        return uniprotByEnsdarg;
+    }
+
+    /** Every ENSDARG with a ZFIN gene, as ZDB IDs. */
+    public Map<String, Set<String>> zfinIdsByEnsdarg() {
+        Map<String, Set<String>> ids = new TreeMap<>();
+        genesByEnsdarg.forEach((e, gs) -> {
+            Set<String> s = new TreeSet<>();
+            gs.forEach(g -> s.add(g.zdbId()));
+            ids.put(e, s);
+        });
+        return ids;
     }
 
     public int ensdargCount() {

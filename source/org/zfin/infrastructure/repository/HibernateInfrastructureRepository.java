@@ -47,6 +47,7 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 import java.math.BigDecimal;
 import java.sql.*;
+import org.zfin.sequence.ReferenceDatabase;
 import java.util.Date;
 import java.util.*;
 
@@ -1964,5 +1965,38 @@ public class HibernateInfrastructureRepository implements InfrastructureReposito
                 .setParameter("pub", publicationZdbID)
                 .setParameter("type", sourceType)
                 .list());
+    }
+
+    @Override
+    public Map<String, Set<String>> getAttributionSourcesOfDBLinks(ReferenceDatabase referenceDatabase) {
+        Map<String, Set<String>> sources = new HashMap<>();
+        for (Object[] row : HibernateUtil.currentSession().createQuery("""
+                        select a.dataZdbID, a.sourceZdbID from RecordAttribution a
+                         where a.dataZdbID in (select l.zdbID from DBLink l where l.referenceDatabase = :database)
+                        """, Object[].class)
+                .setParameter("database", referenceDatabase)
+                .list()) {
+            sources.computeIfAbsent((String) row[0], k -> new TreeSet<>()).add((String) row[1]);
+        }
+        return sources;
+    }
+
+    @Override
+    public int deleteActiveData(Collection<String> zdbIds) {
+        if (zdbIds.isEmpty()) {
+            return 0;
+        }
+        return HibernateUtil.currentSession().createMutationQuery("delete from ActiveData where zdbID in :ids")
+                .setParameterList("ids", zdbIds)
+                .executeUpdate();
+    }
+
+    @Override
+    public int deleteAttributions(String dataZdbId, Collection<String> sourceZdbIds) {
+        return HibernateUtil.currentSession().createMutationQuery(
+                        "delete from RecordAttribution a where a.dataZdbID = :data and a.sourceZdbID in :sources")
+                .setParameter("data", dataZdbId)
+                .setParameterList("sources", sourceZdbIds)
+                .executeUpdate();
     }
 }

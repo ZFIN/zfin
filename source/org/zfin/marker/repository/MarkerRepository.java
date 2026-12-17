@@ -631,4 +631,15 @@ public interface MarkerRepository {
     /** The names of the markers whose name starts with {@code prefix}. */
     Set<String> getMarkerNamesStartingWith(String prefix);
 
+    /**
+     * One {ZDB ID, abbreviation, marker type name} per marker of the GENEDOM type group (genes, pseudogenes, RNA genes,
+     * ...). No entities loaded.
+     */
+    List<String[]> getGeneDomainMarkerRows();
+
+    /**
+     * Transcript ZDB ID to the ZDB IDs of the genes that have a "gene produces transcript" relationship to it, for every
+     * transcript. One row per relationship, no entities loaded.
+     */
+    Map<String, Set<String>> getGeneIdsByTranscriptId();
 }

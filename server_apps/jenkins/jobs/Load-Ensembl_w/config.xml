@@ -1,0 +1,151 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<project>
+    <actions/>
+    <description><![CDATA[Weekly Ensembl load: ENSDARGs (gene links) and ENSDARTs (transcripts) of the current assemblies (GRCz12tu, GRCz12ab, GRCz13ab). Replaces Load-Ensembl-Mapping and Load-Ensembl-Transcripts-z12ab-z12tu-z13ab.
+
+A ZFIN gene gets an Ensembl(<assembly>) link only when ZFIN's NCBI Gene ID and NCBI's gene2ensembl agree on exactly one ENSDARG (a gene with no NCBI Gene ID goes through its GRCz11 ENSDARG and the frozen z11 to z12 mapping), Ensembl's xref and UniProt accessions do not point at another gene, and the gene type is the exact ZFIN type of the Ensembl biotype. Links this load owns that are no longer supported are removed, and so are the load's own uncurated transcripts of an ENSDARG that lost its gene (curated ones are kept and reported). Manually added links are never removed, and a manual link wins over a conflicting load link. If the link removals reach MAX_REMOVALS percent of the load's own links in an assembly, or the transcript deletions reach it of the load's own transcripts, that assembly is rolled back and the run fails. z12tu evidence is a frozen copy of NCBI builds 55 and 56.
+
+DRY_RUN is on by default: it reports and writes nothing. Read ensembl_load_summary.txt and the report, then run again with DRY_RUN off. The timer is deliberately off; before enabling it, set DRY_RUN's default to false, or the scheduled builds would only be dry runs.]]></description>
+    <keepDependencies>false</keepDependencies>
+    <properties>
+        <jenkins.model.BuildDiscarderProperty>
+            <strategy class="hudson.tasks.LogRotator">
+                <daysToKeep>-1</daysToKeep>
+                <numToKeep>-1</numToKeep>
+                <artifactDaysToKeep>-1</artifactDaysToKeep>
+                <artifactNumToKeep>-1</artifactNumToKeep>
+            </strategy>
+        </jenkins.model.BuildDiscarderProperty>
+        <hudson.model.ParametersDefinitionProperty>
+            <parameterDefinitions>
+                <hudson.model.BooleanParameterDefinition>
+                    <name>DRY_RUN</name>
+                    <description>Only report; write nothing. Turn off to load.</description>
+                    <defaultValue>true</defaultValue>
+                    
+                </hudson.model.BooleanParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>MAX_REMOVALS</name>
+                    <description>Percent of the load's own links per assembly. Removals at or above it abort and roll back that assembly.</description>
+                    <defaultValue>10</defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
+                <hudson.model.ChoiceParameterDefinition>
+                    <name>RUN_MODE</name>
+                    <description>EVERY_RUN matches every run and downloads Ensembl files only when needed. ON_NEW_RELEASE does nothing unless an assembly has a release not yet processed.</description>
+                    <choices class="java.util.Arrays$ArrayList"><a class="string-array"><string>EVERY_RUN</string><string>ON_NEW_RELEASE</string></a></choices>
+                </hudson.model.ChoiceParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>ASSEMBLY</name>
+                    <description>Optional: one assembly (GRCz12ab, GRCz12tu or GRCz13ab). Blank = all.</description>
+                    <defaultValue></defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>BIOTYPE_OVERRIDES</name>
+                    <description>Optional: biotype=ZFIN type,... for transcript biotypes that have no ZFIN type yet.</description>
+                    <defaultValue></defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>ENSEMBL_FROZEN_INPUT_DIR</name>
+                    <description>Leave blank in production (the property ENSEMBL_FROZEN_INPUT_DIR is used). Only for a stack without the archive mount.</description>
+                    <defaultValue></defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>DOWNLOAD_DIR</name>
+                    <description>Where Ensembl files are kept between runs. Blank = ensembl_downloads in the workspace.</description>
+                    <defaultValue></defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>ENSEMBL_BASE_URL</name>
+                    <description>Optional. Fetch the Ensembl files from here instead of https://ftp.ebi.ac.uk/pub/ensemblorganisms/, keeping the rest of the path. Runs are still recorded against the https load_file. Applies to species.json, md5sum.txt and the FASTA and xref files (not NCBI's gene2ensembl). Examples: file:///opt/zfin/.../ensembl-mirror/ (files copied onto the VM in the same folder layout) or http://ftp.ebi.ac.uk/pub/ensemblorganisms/ (a workaround when https is blocked; http is unencrypted). Leave blank to download from Ensembl.</description>
+                    <defaultValue></defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
+                <hudson.model.StringParameterDefinition>
+                    <name>GENE2ENSEMBL_FILE</name>
+                    <description>Optional: an already extracted gene2ensembl file. Blank = download NCBI's.</description>
+                    <defaultValue></defaultValue>
+                    <trim>true</trim>
+                </hudson.model.StringParameterDefinition>
+            </parameterDefinitions>
+        </hudson.model.ParametersDefinitionProperty>
+    </properties>
+    <scm class="hudson.scm.NullSCM"/>
+    <canRoam>true</canRoam>
+    <disabled>false</disabled>
+    <blockBuildWhenDownstreamBuilding>false</blockBuildWhenDownstreamBuilding>
+    <blockBuildWhenUpstreamBuilding>false</blockBuildWhenUpstreamBuilding>
+    <triggers>
+        <hudson.triggers.TimerTrigger>
+            <spec></spec><!-- timer off; see trigger.production.properties -->
+        </hudson.triggers.TimerTrigger>
+    </triggers>
+    <concurrentBuild>false</concurrentBuild>
+    <customWorkspace>$TARGETROOT</customWorkspace>
+    <builders>
+        <hudson.tasks.Shell>
+            <command><![CDATA[
+set -e
+cd $SOURCEROOT && gradle loadEnsembl
+]]></command>
+        </hudson.tasks.Shell>
+    </builders>
+    <publishers>
+        <hudson.tasks.ArtifactArchiver>
+            <artifacts>ensembl_load_summary.txt,ensembl_load_report.csv,ensembl_load_report.html</artifacts>
+            <latestOnly>false</latestOnly>
+            <allowEmptyArchive>true</allowEmptyArchive>
+        </hudson.tasks.ArtifactArchiver>
+        <hudson.plugins.emailext.ExtendedEmailPublisher plugin="email-ext@2.35.1">
+            <recipientList></recipientList>
+            <configuredTriggers>
+                <hudson.plugins.emailext.plugins.trigger.FailureTrigger>
+                    <email>
+                        <recipientList>@FAILURE-RECIPIENT-LIST@</recipientList>
+                        <subject>$PROJECT_DEFAULT_SUBJECT</subject>
+                        <body>$PROJECT_DEFAULT_CONTENT</body>
+                        <sendToDevelopers>false</sendToDevelopers>
+                        <sendToRequester>true</sendToRequester>
+                        <includeCulprits>false</includeCulprits>
+                        <sendToRecipientList>true</sendToRecipientList>
+                        <attachmentsPattern></attachmentsPattern>
+                        <attachBuildLog>false</attachBuildLog>
+                        <compressBuildLog>false</compressBuildLog>
+                        <replyTo></replyTo>
+                        <contentType>project</contentType>
+                    </email>
+                </hudson.plugins.emailext.plugins.trigger.FailureTrigger>
+                <hudson.plugins.emailext.plugins.trigger.SuccessTrigger>
+                    <email>
+                        <recipientList>@SUCCESS-RECIPIENT-LIST@</recipientList>
+                        <subject>$PROJECT_DEFAULT_SUBJECT</subject>
+                        <body>${FILE,path=&quot;ensembl_load_summary.txt&quot;}</body>
+                        <sendToDevelopers>false</sendToDevelopers>
+                        <sendToRequester>true</sendToRequester>
+                        <includeCulprits>false</includeCulprits>
+                        <sendToRecipientList>true</sendToRecipientList>
+                        <attachmentsPattern>ensembl_load_report.csv</attachmentsPattern>
+                        <attachBuildLog>false</attachBuildLog>
+                        <compressBuildLog>false</compressBuildLog>
+                        <replyTo></replyTo>
+                        <contentType>text/plain</contentType>
+                    </email>
+                </hudson.plugins.emailext.plugins.trigger.SuccessTrigger>
+            </configuredTriggers>
+            <contentType>default</contentType>
+            <defaultSubject>[Jenkins][${INSTANCE}]: ${PROJECT_NAME}: ${BUILD_STATUS}</defaultSubject>
+            <defaultContent>$DEFAULT_CONTENT</defaultContent>
+            <attachmentsPattern></attachmentsPattern>
+            <presendScript></presendScript>
+            <attachBuildLog>false</attachBuildLog>
+            <compressBuildLog>false</compressBuildLog>
+            <replyTo>${DB_OWNER}@zfin.org</replyTo>
+            <saveOutput>false</saveOutput>
+        </hudson.plugins.emailext.ExtendedEmailPublisher>
+    </publishers>
+    <buildWrappers/>
+</project>
