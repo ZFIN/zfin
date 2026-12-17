@@ -3083,6 +3083,9 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         // `and recattrib_source_zdb_id not in ('$pubMappedbasedOnRNA','$pubMappedbasedOnVega');`
         // *does not* include $pubMappedbasedOnNCBISupplement. I will match that.
 
+        // ZFIN-10368: links attributed to an Ensembl supplement publication are left out. They used to be deleted before
+        // this runs; now they are still there (on the delete list), and the map is keyed by accession, so one of them
+        // could stand in for a curated link of the same accession on another gene.
         sqlGenPeptAttributedToNonLoadPub = String.format("""
             select dblink_acc_num, dblink_zdb_id, recattrib_source_zdb_id
             from record_attribution, db_link
@@ -3090,7 +3093,11 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
               and dblink_fdbcont_zdb_id = '%s'
               and (dblink_linked_recid like 'ZDB-GENE%%' or dblink_linked_recid like '%%RNAG%%')
               and recattrib_source_zdb_id not in ('%s','%s')
-            """, FDCONT_GENPEPT, PUB_MAPPED_BASED_ON_RNA, PUB_MAPPED_BASED_ON_VEGA);
+              and not exists (select 1 from record_attribution supplement
+                               where supplement.recattrib_data_zdb_id = dblink_zdb_id
+                                 and supplement.recattrib_source_zdb_id in ('%s','%s'))
+            """, FDCONT_GENPEPT, PUB_MAPPED_BASED_ON_RNA, PUB_MAPPED_BASED_ON_VEGA,
+                PUB_MAPPED_BASED_ON_NCBI_SUPPLEMENT, PUB_MAPPED_BASED_ON_NCBI_SUPPLEMENT_GRCZ12);
 
 
         NativeQuery<Tuple> query = currentSession().createNativeQuery(sqlGenPeptAttributedToNonLoadPub, Tuple.class);

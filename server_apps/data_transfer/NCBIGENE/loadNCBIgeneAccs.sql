@@ -154,6 +154,15 @@ CREATE TEMP TABLE n_to_all_conflicts (
 -- 2. Not in current release
 -- 3. NOT being replaced by a new load
 -- 4. NOT involved in N-to-N matching conflicts
+-- 5. NOT attributed to a publication that ranks below the RNA publication (the Ensembl supplements and Vega).
+--
+-- 5 is ZFIN-10368. The Java used to delete those links before this script ran, so they never reached this step:
+-- a supplement link the run no longer finds is gone, and a Vega link the run contradicts is gone (the run's own
+-- link for that NCBI Gene ID loads in its place). They are on the delete list now, and preserving them would keep
+-- a supplement link for ever and, being non-load-managed, make the Vega link look curated to the conflict step
+-- below, which would drop the new link instead. A link that also carries the RNA publication is excluded too:
+-- the Java deleted it when it carried either of the others. The links this step is for are the ones only the
+-- RNA publication attributes.
 
 CREATE TEMP TABLE ncbi_gene_delete_to_preserve AS
 SELECT
@@ -177,6 +186,15 @@ WHERE dblink_zdb_id IN (
   AND dblink_linked_recid NOT IN (
     SELECT gene_id
     FROM n_to_all_conflicts
+)
+-- Exclude links the supplement and Vega publications also attribute (every load publication but the top-ranked one)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM record_attribution ra
+    WHERE ra.recattrib_data_zdb_id = dblink_zdb_id
+      AND ra.recattrib_source_zdb_id IN (SELECT pub_zdb_id
+                                           FROM ncbi_load_pub
+                                          WHERE precedence > (SELECT min(precedence) FROM ncbi_load_pub))
 );
 
 DELETE FROM ncbi_gene_delete
@@ -226,7 +244,7 @@ FROM
         AND fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
         AND dblink_fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
 WHERE
-    dblink_zdb_id NOT IN (SELECT delete_dblink_zdb_id FROM ncbi_gene_delete)
+    NOT EXISTS (SELECT 1 FROM ncbi_gene_delete x WHERE x.delete_dblink_zdb_id = dblink_zdb_id)
     AND EXISTS (
         SELECT 'x' FROM record_attribution
         WHERE recattrib_data_zdb_id = dblink_zdb_id
