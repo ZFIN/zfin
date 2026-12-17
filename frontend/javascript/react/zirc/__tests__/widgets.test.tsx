@@ -237,7 +237,10 @@ describe('vocabularyMultiSelect widget', () => {
         },
     };
 
-    it('adds a term, stores an array of ids, and stops offering it', async () => {
+    // ZFIN-10670: picking a term used to only stage it, behind a separate
+    // "+ Add consequence" button. A curator who picked and moved on saw the
+    // term in the select but nothing was stored, so it was gone after logout.
+    it('adds a term as soon as it is picked, with no Add button to press', async () => {
         const h = renderForm({
             schema,
             uischema,
@@ -248,15 +251,57 @@ describe('vocabularyMultiSelect widget', () => {
         await waitFor(() => {
             assert.ok(screen.getByRole('option', { name: 'premature stop' }));
         });
+        assert.equal(screen.queryByRole('button', { name: /add/i }), null,
+            'there must be no second step that a pick can wait on');
         fireEvent.change(screen.getByLabelText('transcriptConsequences'),
             { target: { value: 'ZDB-TERM-10' } });
-        fireEvent.click(screen.getByRole('button', { name: '+ Add' }));
 
         await waitFor(() => {
             assert.deepEqual(h.latest().transcriptConsequences, ['ZDB-TERM-10']);
         });
         // Already chosen, so it drops out of the picker.
         assert.equal(screen.queryByRole('option', { name: 'premature stop' }), null);
+        // And the select is back on its placeholder: a term only ever shows
+        // as chosen in the list, which is what gets saved.
+        assert.equal((screen.getByLabelText('transcriptConsequences') as HTMLSelectElement).value, '');
+        h.cleanupFetch();
+    });
+
+    it('adds a second pick to the first', async () => {
+        const h = renderForm({
+            schema,
+            uischema,
+            data: { transcriptConsequences: ['ZDB-TERM-10'] },
+            vocabularies: { transcript_consequence_term: TRANSCRIPT_CONSEQUENCES },
+        });
+
+        await waitFor(() => {
+            assert.ok(screen.getByRole('option', { name: 'frameshift' }));
+        });
+        fireEvent.change(screen.getByLabelText('transcriptConsequences'),
+            { target: { value: 'ZDB-TERM-12' } });
+
+        await waitFor(() => {
+            assert.deepEqual(h.latest().transcriptConsequences, ['ZDB-TERM-10', 'ZDB-TERM-12']);
+        });
+        h.cleanupFetch();
+    });
+
+    it('shows the addLabel option as the placeholder', async () => {
+        const h = renderForm({
+            schema,
+            uischema: {
+                ...uischema,
+                elements: [{ ...uischema.elements[0],
+                    options: { ...uischema.elements[0].options, addLabel: '+ Add consequence' } }],
+            },
+            data: { transcriptConsequences: [] },
+            vocabularies: { transcript_consequence_term: TRANSCRIPT_CONSEQUENCES },
+        });
+
+        await waitFor(() => {
+            assert.ok(screen.getByRole('option', { name: '+ Add consequence' }));
+        });
         h.cleanupFetch();
     });
 

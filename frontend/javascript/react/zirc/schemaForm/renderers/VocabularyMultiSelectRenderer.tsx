@@ -32,6 +32,12 @@ type MultiSelectOptions = {
  * consequences) and a lesion normally carries one or two. A `<select
  * multiple>` also loses selections to a stray click, with no undo.
  *
+ * Picking a term adds it; there is no separate Add button (ZFIN-10670).
+ * With one, a picked term sat in the select looking chosen but was only
+ * local state, never saved, so it was gone after the next login. The
+ * select resets to its placeholder after each pick, so the only way a term
+ * shows as chosen is in the list above it, which is what is stored.
+ *
  * The whole array is one PATCH: diffLeaves treats arrays as atomic leaves,
  * the same way the previousNames stringList behaves.
  */
@@ -42,8 +48,6 @@ function VocabularyMultiSelectRenderer({
     const { data: terms, isLoading, isError } = useVocabulary(
         opts.vocabulary ?? 'transcript_consequence_term',
     );
-    const [pending, setPending] = React.useState('');
-
     if (visible === false) {return null;}
 
     const fieldName = leafOf(path);
@@ -86,10 +90,9 @@ function VocabularyMultiSelectRenderer({
     // hiding it also shrinks a long list as the curator works through it.
     const available = (terms ?? []).filter((t) => !selected.includes(t.id));
 
-    const add = () => {
-        if (pending === '' || selected.includes(pending)) {return;}
-        handleChange(path, [...selected, pending]);
-        setPending('');
+    const add = (id: string) => {
+        if (id === '' || selected.includes(id)) {return;}
+        handleChange(path, [...selected, id]);
     };
 
     const remove = (id: string) => {
@@ -121,31 +124,23 @@ function VocabularyMultiSelectRenderer({
                         ))}
                     </ul>
                 )}
-                <div className='d-flex' style={{ gap: 8, maxWidth: '40em' }}>
-                    <select
-                        id={inputId}
-                        className='form-control'
-                        style={{ maxWidth: 360 }}
-                        value={pending}
-                        disabled={isLoading || isError}
-                        onChange={(e) => setPending(e.target.value)}
-                    >
-                        <option value=''>
-                            {isLoading ? 'Loading…' : isError ? 'Unavailable' : '----'}
-                        </option>
-                        {available.map((t) => (
-                            <option key={t.id} value={t.id}>{termLabel(t)}</option>
-                        ))}
-                    </select>
-                    <button
-                        type='button'
-                        className='btn btn-outline-secondary btn-sm text-nowrap'
-                        onClick={add}
-                        disabled={pending === ''}
-                    >
-                        {opts.addLabel ?? '+ Add'}
-                    </button>
-                </div>
+                {/* Always back on the placeholder: value is pinned to '', so a
+                    pick is added and the select empties again. */}
+                <select
+                    id={inputId}
+                    className='form-control'
+                    style={{ maxWidth: 360 }}
+                    value=''
+                    disabled={isLoading || isError}
+                    onChange={(e) => add(e.target.value)}
+                >
+                    <option value=''>
+                        {isLoading ? 'Loading…' : isError ? 'Unavailable' : (opts.addLabel ?? '----')}
+                    </option>
+                    {available.map((t) => (
+                        <option key={t.id} value={t.id}>{termLabel(t)}</option>
+                    ))}
+                </select>
                 {isError && (
                     <small className='text-danger'>
                         Could not load the {opts.vocabulary} list.
