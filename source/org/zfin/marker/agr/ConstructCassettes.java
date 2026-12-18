@@ -65,8 +65,47 @@ final class ConstructCassettes {
                 .thenComparingInt(ConstructComponent::getComponentOrder))
             .forEach(c -> byNumber.computeIfAbsent(c.getComponentCassetteNum(), k -> new ArrayList<>()).add(c));
         List<Cassette> cassettes = new ArrayList<>();
-        byNumber.forEach((number, parts) -> cassettes.add(new Cassette(number, parts)));
+        byNumber.forEach((number, parts) -> cassettes.add(new Cassette(number, cassettes.isEmpty() ? withoutWrapper(parts) : parts)));
         return cassettes;
+    }
+
+    /**
+     * The first cassette without the construct's wrapper: everything up to its opening "(". Older constructs store
+     * the wrapper as text in a promoter category and the "(" as text joined to what follows: Tg(-6dld:GFP) is
+     * Tg, (-, 6, dld, ... all "promoter component". Only a "(" among the leading pieces without an id counts.
+     */
+    private static List<ConstructComponent> withoutWrapper(List<ConstructComponent> parts) {
+        for (int i = 0; i < parts.size(); i++) {
+            ConstructComponent c = parts.get(i);
+            String value = c.getComponentValue() == null ? "" : c.getComponentValue();
+            int open = value.indexOf('(');
+            if (open >= 0) {
+                List<ConstructComponent> rest = new ArrayList<>();
+                String after = value.substring(open + 1);
+                if (!after.isBlank()) {
+                    rest.add(withValue(c, after));
+                }
+                rest.addAll(parts.subList(i + 1, parts.size()));
+                return rest;
+            }
+            if (c.getComponentZdbID() != null && !c.getComponentZdbID().startsWith("ZDB-CV")) {
+                // a marker before any "(": no wrapper to drop
+                return parts;
+            }
+        }
+        return parts;
+    }
+
+    private static ConstructComponent withValue(ConstructComponent c, String value) {
+        ConstructComponent copy = new ConstructComponent();
+        copy.setConstructZdbID(c.getConstructZdbID());
+        copy.setComponentCassetteNum(c.getComponentCassetteNum());
+        copy.setComponentOrder(c.getComponentOrder());
+        copy.setType(c.getType());
+        copy.setComponentCategory(c.getComponentCategory());
+        copy.setComponentZdbID(c.getComponentZdbID());
+        copy.setComponentValue(value);
+        return copy;
     }
 
     /**
@@ -82,8 +121,9 @@ final class ConstructCassettes {
      * ({@code Tg}, {@code (}, {@code )}, {@code BAC}, line numbers), its prefix pieces and the {@code ,} between
      * cassettes. Tg(hsp70l:EGFP) gives hsp70l:EGFP.
      * <p>
-     * The punctuation is dropped whatever its category (see {@link #CONSTRUCT_PUNCTUATION}). So is a ":" with
-     * nothing on one side of it: a construct without a promoter can still store the ":" (Tg4(EGFP) has one).
+     * The punctuation is dropped whatever its category (see {@link #CONSTRUCT_PUNCTUATION}). So is a ":" or ","
+     * with nothing on one side of it: a construct without a promoter can still store the ":" (Tg4(EGFP) has one),
+     * and older constructs store the "," between cassettes as text joined to what follows (",-5.1myl7").
      */
     static String symbol(Cassette cassette) {
         StringBuilder symbol = new StringBuilder();
@@ -97,7 +137,7 @@ final class ConstructCassettes {
             }
             symbol.append(value);
         }
-        return symbol.toString().trim().replaceAll("^:+|:+$", "").trim();
+        return symbol.toString().trim().replaceAll("^[:,]+|[:,]+$", "").trim();
     }
 
     /**
@@ -122,6 +162,10 @@ final class ConstructCassettes {
         if (id == null || id.startsWith("ZDB-CV")) {
             return null;
         }
+        return categoryRelation(component);
+    }
+
+    private static String categoryRelation(ConstructComponent component) {
         String category = trim(component.getComponentCategory());
         if ("promoter component".equals(category)) {
             return "is_regulated_by";
@@ -130,6 +174,73 @@ final class ConstructCassettes {
             return "expresses";
         }
         return null;
+    }
+
+    /** A component of a cassette as it is submitted: its symbol, relation and where it goes. */
+    record Part(ConstructComponent component, String symbol, String relation, Target target) {
+    }
+
+    /**
+     * The cassette's components that are submitted, in order.
+     * <p>
+     * A piece of text without an id is a free-text component when it is a whole name by itself (with a species
+     * prefix in front of it, if any): between separators or the ends of the cassette, as B4GALT1 in
+     * Tg(fabp2:Hsa.B4GALT1-TagRFPT). Its relation comes from its category. Text that is only part of a name, like
+     * 10x in 10xUAS or td in tdTomato, stays out.
+     * <p>
+     * A free-text component's symbol carries the species prefix in front of it: Hsa.B4GALT1.
+     */
+    static List<Part> parts(Cassette cassette) {
+        List<ConstructComponent> components = cassette.components();
+        List<Part> parts = new ArrayList<>();
+        for (int i = 0; i < components.size(); i++) {
+            ConstructComponent c = components.get(i);
+            String relation = relation(c);
+            Target target = target(c);
+            if (target == Target.NONE && isWholeName(components, i)) {
+                relation = categoryRelation(c);
+                target = relation == null ? Target.NONE : Target.COMPONENT;
+            }
+            if (target == Target.NONE) {
+                continue;
+            }
+            String symbol = c.getComponentValue();
+            if (target == Target.COMPONENT && i > 0 && isSpeciesPrefix(components.get(i - 1))) {
+                symbol = components.get(i - 1).getComponentValue().trim() + symbol;
+            }
+            parts.add(new Part(c, symbol, relation, target));
+        }
+        return parts;
+    }
+
+    private static boolean isWholeName(List<ConstructComponent> components, int i) {
+        ConstructComponent c = components.get(i);
+        if (c.getComponentZdbID() != null || c.getComponentValue() == null || !c.getComponentValue().matches(".*[A-Za-z].*")) {
+            return false;
+        }
+        int before = i - 1;
+        if (before >= 0 && isSpeciesPrefix(components.get(before))) {
+            before--;
+        }
+        int after = i + 1;
+        return (before < 0 || isSeparator(components.get(before)))
+            && (after >= components.size() || isSeparator(components.get(after)));
+    }
+
+    /** Hsa., Xla., HSV., ... (controlled vocabulary). */
+    private static boolean isSpeciesPrefix(ConstructComponent c) {
+        String value = c.getComponentValue();
+        return c.getComponentZdbID() != null && c.getComponentZdbID().startsWith("ZDB-CV")
+            && value != null && value.trim().matches("[A-Za-z]+\\.");
+    }
+
+    /** -, :, ",", ( and ), the construct wrapper and its prefix pieces. */
+    private static boolean isSeparator(ConstructComponent c) {
+        String category = trim(c.getComponentCategory());
+        String value = c.getComponentValue();
+        return WRAPPER.equals(category) || PREFIX.equals(category)
+            || (c.getComponentZdbID() != null && CONSTRUCT_PUNCTUATION.contains(c.getComponentZdbID()))
+            || value == null || !value.matches(".*[A-Za-z0-9].*");
     }
 
     static Target target(ConstructComponent component) {
@@ -151,6 +262,19 @@ final class ConstructCassettes {
             return Target.NONE;
         }
         return Target.COMPONENT;
+    }
+
+    /**
+     * The species of a free-text component: zebrafish for a zebrafish region with an id (enhancer, NCCR, ...);
+     * none for an engineered foreign gene (EFG, e.g. GAL4, GFP), an engineered region (e.g. 2A, UAS) or text
+     * without an id, whose species ZFIN does not record.
+     */
+    static String taxon(ConstructComponent component) {
+        String id = component.getComponentZdbID();
+        if (id == null || id.startsWith("ZDB-EFG") || id.startsWith("ZDB-EREGION")) {
+            return null;
+        }
+        return ZfinDTO.taxonId;
     }
 
     private static String trim(String s) {

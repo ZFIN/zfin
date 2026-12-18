@@ -98,6 +98,9 @@ public class ConstructCassettesTest {
         assertEquals(1, components.size());
         assertEquals("GFP", components.get(0).getComponentSymbol());
         assertEquals("expresses", components.get(0).getRelationName());
+        // GFP is an engineered foreign gene: no species
+        assertNull(components.get(0).getTaxonCurie());
+        assertNull(components.get(0).getTaxonText());
 
         assertEquals(0, set.strs().size());
         ConstructCassetteAssociationDTO link = set.constructCassettes().get(0);
@@ -130,9 +133,70 @@ public class ConstructCassettesTest {
         assertEquals(List.of("expresses", "expresses"),
             set.strs().stream().map(CassetteStrAssociationDTO::getRelationName).toList());
 
-        // cassette 9 is all free text without relations: submitted, with only its symbol
+        // cassette 9 is text without ids; each piece that is a whole name is a free-text component, with the
+        // species prefix in front of it and no species
         CassetteDTO ninth = set.cassettes().get(2);
-        assertNull(ninth.getCassetteComponentDtos());
+        List<CassetteComponentSlotAnnotationDTO> free = ninth.getCassetteComponentDtos();
+        assertEquals(List.of("Xla.Eef1a1", "EGFP"), free.stream().map(CassetteComponentSlotAnnotationDTO::getComponentSymbol).toList());
+        assertEquals(List.of("is_regulated_by", "expresses"), free.stream().map(CassetteComponentSlotAnnotationDTO::getRelationName).toList());
+        assertNull(free.get(0).getTaxonCurie());
+        assertNull(free.get(1).getTaxonCurie());
+    }
+
+    /** Tg(fabp2:Hsa.B4GALT1-TagRFPT), ZDB-TGCONSTRCT-201211-7: B4GALT1 is text without an id (ZFIN-10616, Holly). */
+    @Test
+    public void textWithoutIdThatIsAWholeNameIsAComponent() {
+        String id = "ZDB-TGCONSTRCT-201211-7";
+        List<ConstructComponent> components = List.of(
+            component(id, 1, 1, "text component", "construct wrapper component", "Tg", null),
+            component(id, 1, 2, "controlled vocab component", "construct wrapper component", "(", "ZDB-CV-150506-7"),
+            component(id, 1, 3, "promoter of", "promoter component", "fabp2", "ZDB-GENE-991019-5"),
+            component(id, 1, 4, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(id, 1, 5, "controlled vocab component", "coding component", "Hsa.", "ZDB-CV-150506-13"),
+            component(id, 1, 6, "text component", "coding component", "B4GALT1", null),
+            component(id, 1, 7, "text component", "coding component", "-", null),
+            component(id, 1, 8, "coding sequence of", "coding component", "TagRFPT", "ZDB-EFG-160519-3"),
+            component(id, 1, 9, "controlled vocab component", "construct wrapper component", ")", "ZDB-CV-150506-8"));
+        ConstructLinkMLInfo.CassetteSet set = ConstructLinkMLInfo.toCassettes(id, components, DATE, List.of());
+
+        CassetteDTO cassette = set.cassettes().get(0);
+        assertEquals("ZFIN:ZDB-TGCONSTRCT-201211-7_cas", cassette.getPrimaryExternalId());
+        assertEquals("fabp2:Hsa.B4GALT1-TagRFPT", cassette.getCassetteSymbolDto().getDisplayText());
+        List<CassetteComponentSlotAnnotationDTO> free = cassette.getCassetteComponentDtos();
+        assertEquals(List.of("Hsa.B4GALT1", "TagRFPT"), free.stream().map(CassetteComponentSlotAnnotationDTO::getComponentSymbol).toList());
+        assertEquals(List.of("expresses", "expresses"), free.stream().map(CassetteComponentSlotAnnotationDTO::getRelationName).toList());
+        assertEquals(List.of("ZFIN:ZDB-GENE-991019-5"),
+            set.genomicEntities().stream().map(CassetteGenomicEntityAssociationDTO::getGenomicEntityIdentifier).toList());
+    }
+
+    /** Tg(-6dld:GFP), ZDB-TGCONSTRCT-070117-32: wrapper and "(-" stored as text in the promoter category. */
+    @Test
+    public void wrapperStoredAsPromoterTextIsNotPartOfTheCassette() {
+        String id = "ZDB-TGCONSTRCT-070117-32";
+        List<ConstructComponent> components = List.of(
+            component(id, 1, 1, "text component", "promoter component", "Tg", null),
+            component(id, 1, 2, "text component", "promoter component", "(-", null),
+            component(id, 1, 3, "text component", "promoter component", "6", null),
+            component(id, 1, 4, "promoter of", "promoter component", "dld", "ZDB-GENE-990415-47"),
+            component(id, 1, 5, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(id, 1, 6, "coding sequence of", "coding sequence component", "GFP", "ZDB-EFG-070117-2"),
+            component(id, 1, 7, "controlled vocab component", "coding sequence component", ")", "ZDB-CV-150506-8"));
+        ConstructCassettes.Cassette cassette = ConstructCassettes.split(components).get(0);
+        assertEquals("-6dld:GFP", ConstructCassettes.symbol(cassette));
+        assertEquals(List.of("dld", "GFP"), ConstructCassettes.parts(cassette).stream().map(ConstructCassettes.Part::symbol).toList());
+    }
+
+    /** 10x in 10xUAS and td in tdTomato are only part of a name. */
+    @Test
+    public void textWithoutIdThatIsPartOfANameIsNotAComponent() {
+        String id = "ZDB-TGCONSTRCT-120413-1";
+        List<ConstructComponent> components = List.of(
+            component(id, 1, 1, "text component", "construct wrapper component", "Tg", null),
+            component(id, 1, 2, "controlled vocab component", "construct wrapper component", "(", "ZDB-CV-150506-7"),
+            component(id, 1, 3, "text component", "promoter component", "10x", null),
+            component(id, 1, 4, "promoter of", "promoter component", "UAS", "ZDB-EREGION-070122-1"));
+        List<ConstructCassettes.Part> parts = ConstructCassettes.parts(ConstructCassettes.split(components).get(0));
+        assertEquals(List.of("UAS"), parts.stream().map(ConstructCassettes.Part::symbol).toList());
     }
 
     /**
@@ -192,6 +256,24 @@ public class ConstructCassettesTest {
             "ZDB-EREGION-070122-1");
         assertEquals("is_regulated_by", ConstructCassettes.relation(uas));
         assertEquals(ConstructCassettes.Target.COMPONENT, ConstructCassettes.target(uas));
+
+        // no species for engineered foreign genes, engineered regions and text without an id; zebrafish regions
+        // keep theirs. Eef1a1 / EGFP from Tg(...,Xla.Eef1a1:EGFP) are text without an id.
+        ConstructComponent gal4 = component("ZDB-GTCONSTRCT-201012-1", 1, 8, "coding sequence of", "coding component", "GAL4",
+            "ZDB-EFG-080319-1");
+        ConstructComponent twoA = component("ZDB-GTCONSTRCT-201012-1", 1, 6, "coding sequence of", "coding component", "2A",
+            "ZDB-EREGION-130520-1");
+        ConstructComponent enhancer = component("ZDB-TGCONSTRCT-110201-1", 1, 3, "promoter of", "promoter component",
+            "en.crest1", "ZDB-ENHANCER-190923-1");
+        assertNull(ConstructCassettes.taxon(gal4));
+        assertNull(ConstructCassettes.taxon(twoA));
+        assertNull(ConstructCassettes.taxon(uas));
+        assertEquals("NCBITaxon:7955", ConstructCassettes.taxon(enhancer));
+        for (ConstructComponent c : nineCassettes()) {
+            if (c.getComponentZdbID() == null) {
+                assertNull(c.getComponentValue(), ConstructCassettes.taxon(c));
+            }
+        }
 
         // a text component without an id stays out
         ConstructComponent et = component("ZDB-ETCONSTRCT-130724-2", 1, 1, "text component", "construct wrapper component", "Et", null);

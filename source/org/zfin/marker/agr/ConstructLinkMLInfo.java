@@ -202,9 +202,10 @@ public class ConstructLinkMLInfo extends LinkMLInfo {
             dto.setCassetteSymbolDto(symbol);
 
             List<CassetteComponentSlotAnnotationDTO> componentDTOs = new ArrayList<>();
-            for (ConstructComponent component : cassette.components()) {
-                String relation = ConstructCassettes.relation(component);
-                switch (ConstructCassettes.target(component)) {
+            for (ConstructCassettes.Part part : ConstructCassettes.parts(cassette)) {
+                ConstructComponent component = part.component();
+                String relation = part.relation();
+                switch (part.target()) {
                     case GENOMIC_ENTITY -> {
                         CassetteGenomicEntityAssociationDTO association = new CassetteGenomicEntityAssociationDTO();
                         association.setCassetteIdentifier(cassetteId);
@@ -221,11 +222,11 @@ public class ConstructLinkMLInfo extends LinkMLInfo {
                     }
                     case COMPONENT -> {
                         CassetteComponentSlotAnnotationDTO componentDTO = new CassetteComponentSlotAnnotationDTO();
-                        componentDTO.setComponentSymbol(component.getComponentValue());
+                        componentDTO.setComponentSymbol(part.symbol());
                         componentDTO.setRelationName(relation);
-                        // as the construct components were submitted before ZFIN-10616
-                        componentDTO.setTaxonCurie(ZfinDTO.taxonId);
-                        componentDTO.setTaxonText(ZfinDTO.taxonId);
+                        String taxon = ConstructCassettes.taxon(component);
+                        componentDTO.setTaxonCurie(taxon);
+                        componentDTO.setTaxonText(taxon);
                         componentDTOs.add(componentDTO);
                     }
                     case NONE -> {
