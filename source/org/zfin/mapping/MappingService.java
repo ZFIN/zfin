@@ -197,6 +197,10 @@ public class MappingService {
                                 location.setName(genomeMarkerLocation.getSource().getDisplayName());
                                 location.setOrder(1);
                             }
+                            case UCSC -> {
+                                location.setName(genomeMarkerLocation.getSource().getDisplayName());
+                                location.setOrder(2);
+                            }
                             default -> {
                             }
                         }
@@ -215,10 +219,6 @@ public class MappingService {
                             case NCBI -> {
                                 location.setName(genomeMarkerLocation.getSource().getDisplayName());
                                 location.setOrder(2);
-                            }
-                            case UCSC -> {
-                                location.setName(genomeMarkerLocation.getSource().getDisplayName());
-                                location.setOrder(3);
                             }
                             default -> {
                             }
