@@ -99,11 +99,12 @@ select count(*) from tmp_gene
 
 -- ----------------------------------------------------------------------------
 -- §C. REDUNDANCY REMOVED — handled by Refresh-GBrowse-Tracks_d §C
---     UCSC: build tmp_ucsc / tmp_ucsc_all and INSERT 'UCSCStartEndLoader' rows.
+--     UCSC: INSERT 'UCSCStartEndLoader' rows.
 --     The UCSC INSERT here was already disabled before this branch
 --     (commit 1c246db2, ZFIN-9989) because the refresh path was the canonical
---     writer. The pruneUcscLinks.sh post-step in regenChromosomeMart.sh removes
---     any UCSC rows whose accession isn't in UCSC's danRer11 refGene track.
+--     writer. Since ZFIN-9812 the refresh writes them at the gene's GRCz12tu
+--     NCBI location and the link goes to UCSC by position, so the former
+--     pruneUcscLinks.sh allowlist step (danRer11 refGene) is gone.
 -- ----------------------------------------------------------------------------
 
 -- ----------------------------------------------------------------------------

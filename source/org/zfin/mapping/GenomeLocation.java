@@ -94,7 +94,7 @@ public class GenomeLocation implements Serializable, Comparable<GenomeLocation> 
         if (List.of(ZFIN, ZFIN_Zv9, ZFIN_NCBI).contains(source)) {
             return genomeBrowserImage.getFullLinkUrl();
         } else {
-            return source.getUrl() + accessionNumber;
+            return externalUrl();
         }
     }
 
@@ -102,8 +102,22 @@ public class GenomeLocation implements Serializable, Comparable<GenomeLocation> 
         if (List.of(ZFIN, ZFIN_Zv9, ZFIN_NCBI).contains(source)) {
             return null;
         } else {
-            return source.getUrl() + accessionNumber;
+            return externalUrl();
         }
+    }
+
+    /**
+     * The source's URL with this location's accession, or for UCSC its position: ZFIN-9812 links to UCSC's GRCz12tu
+     * assembly hub, where a RefSeq accession matches several tracks and stops on a "select a position" page.
+     */
+    private String externalUrl() {
+        if (source == UCSC) {
+            if (chromosome == null || start == null || end == null) {
+                return null;
+            }
+            return source.getUrl() + "chr" + chromosome + ":" + start + "-" + end;
+        }
+        return source.getUrl() + accessionNumber;
     }
 
     public GenomeBrowserTrack getGenomeBrowserTrack() {
@@ -163,7 +177,8 @@ public class GenomeLocation implements Serializable, Comparable<GenomeLocation> 
         NCBI("NCBIStartEndLoader", true, "NCBI Map Viewer", "http://www.ncbi.nlm.nih.gov/genome/gdv/browser/?assm=GCF_000002035.6&context=gene&id="),
         VEGA("VegaStartEndLoader", true, "Vega", "http://vega.sanger.ac.uk/Danio_rerio/Location/View?db=core;g="),
         //NCBI("NCBIStartEndLoader", true, "NCBI Map Viewer", "http://www.ncbi.nlm.nih.gov/mapview/map_search.cgi?direct=on&idtype=gene&id="),
-        UCSC("UCSCStartEndLoader", true, "UCSC", "https://genome.ucsc.edu/cgi-bin/hgTracks?org=Zebrafish&db=danRer11&position="),
+        // GRCz12tu: UCSC's GenArk assembly hub, named by its NCBI accession (stable, unlike the hub_<n>_ form)
+        UCSC("UCSCStartEndLoader", true, "UCSC", "https://genome.ucsc.edu/cgi-bin/hgTracks?db=GCF_049306965.1&position="),
         ZFIN_Zv9("ZfinGbrowseZv9StartEndLoader", true, "ZFIN Zv9 GBrowse", "/" + ZfinPropertiesEnum.GBROWSE_ZV9_PATH_FROM_ROOT + "?name="),
         //        ZFIN_GRCz10("ZfinGbrowseGRCz10StartEndLoader", true, "ZFIN GRCz10 GBrowse", "/" + ZfinPropertiesEnum.GBROWSE_GRCZ10_PATH_FROM_ROOT + "?name="),
         AGP_LOAD("AGP Load", true, "AGP File Load", null),
