@@ -186,6 +186,33 @@ public class ConstructCassettesTest {
         assertEquals(List.of("dld", "GFP"), ConstructCassettes.parts(cassette).stream().map(ConstructCassettes.Part::symbol).toList());
     }
 
+    /** Tg(hsp70l:mCherry-2A-dnHsa.YAP1_S87A), ZDB-TGCONSTRCT-200212-16: a modifier and a species prefix (ZFIN-10616, Holly). */
+    @Test
+    public void textWithoutIdAfterAModifierAndASpeciesPrefixIsAComponent() {
+        String id = "ZDB-TGCONSTRCT-200212-16";
+        List<ConstructComponent> components = List.of(
+            component(id, 1, 1, "text component", "construct wrapper component", "Tg", null),
+            component(id, 1, 2, "controlled vocab component", "construct wrapper component", "(", "ZDB-CV-150506-7"),
+            component(id, 1, 3, "promoter of", "promoter component", "hsp70l", "ZDB-GENE-050321-1"),
+            component(id, 1, 4, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(id, 1, 5, "coding sequence of", "coding component", "mCherry", "ZDB-EFG-080214-1"),
+            component(id, 1, 6, "text component", "coding component", "-", null),
+            component(id, 1, 7, "coding sequence of", "coding component", "2A", "ZDB-EREGION-130520-1"),
+            component(id, 1, 8, "text component", "coding component", "-", null),
+            component(id, 1, 9, "controlled vocab component", "coding component", "dn", "ZDB-CV-150506-1"),
+            component(id, 1, 10, "controlled vocab component", "coding component", "Hsa.", "ZDB-CV-150506-13"),
+            component(id, 1, 11, "text component", "coding component", "YAP1_S87A", null),
+            component(id, 1, 12, "controlled vocab component", "construct wrapper component", ")", "ZDB-CV-150506-8"));
+        ConstructLinkMLInfo.CassetteSet set = ConstructLinkMLInfo.toCassettes(id, components, DATE, List.of());
+
+        CassetteDTO cassette = set.cassettes().get(0);
+        assertEquals("hsp70l:mCherry-2A-dnHsa.YAP1_S87A", cassette.getCassetteSymbolDto().getDisplayText());
+        List<CassetteComponentSlotAnnotationDTO> free = cassette.getCassetteComponentDtos();
+        assertEquals(List.of("mCherry", "2A", "dnHsa.YAP1_S87A"), free.stream().map(CassetteComponentSlotAnnotationDTO::getComponentSymbol).toList());
+        assertEquals(List.of("expresses", "expresses", "expresses"), free.stream().map(CassetteComponentSlotAnnotationDTO::getRelationName).toList());
+        assertNull(free.get(2).getTaxonCurie());
+    }
+
     /** 10x in 10xUAS and td in tdTomato are only part of a name. */
     @Test
     public void textWithoutIdThatIsPartOfANameIsNotAComponent() {

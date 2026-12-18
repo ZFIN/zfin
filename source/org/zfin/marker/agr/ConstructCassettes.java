@@ -37,6 +37,8 @@ final class ConstructCassettes {
      * parenthesis occurs once per construct, at its ends, so they are recognised by their controlled vocabulary id.
      */
     private static final Set<String> CONSTRUCT_PUNCTUATION = Set.of("ZDB-CV-150506-7", "ZDB-CV-150506-8", "ZDB-CV-150506-11");
+    /** The modifiers written in front of a name: dn (dominant negative), ca (constitutively active), bs (bidirectional). */
+    private static final Set<String> MODIFIERS = Set.of("ZDB-CV-150506-1", "ZDB-CV-150506-2", "ZDB-CV-160426-1");
 
     private ConstructCassettes() {
     }
@@ -183,12 +185,13 @@ final class ConstructCassettes {
     /**
      * The cassette's components that are submitted, in order.
      * <p>
-     * A piece of text without an id is a free-text component when it is a whole name by itself (with a species
-     * prefix in front of it, if any): between separators or the ends of the cassette, as B4GALT1 in
+     * A piece of text without an id is a free-text component when it is a whole name by itself (with its prefixes
+     * in front of it, if any): between separators or the ends of the cassette, as B4GALT1 in
      * Tg(fabp2:Hsa.B4GALT1-TagRFPT). Its relation comes from its category. Text that is only part of a name, like
      * 10x in 10xUAS or td in tdTomato, stays out.
      * <p>
-     * A free-text component's symbol carries the species prefix in front of it: Hsa.B4GALT1.
+     * A free-text component's symbol carries the prefixes in front of it, modifiers and species: Hsa.B4GALT1,
+     * dnHsa.YAP1_S87A.
      */
     static List<Part> parts(Cassette cassette) {
         List<ConstructComponent> components = cassette.components();
@@ -205,8 +208,12 @@ final class ConstructCassettes {
                 continue;
             }
             String symbol = c.getComponentValue();
-            if (target == Target.COMPONENT && i > 0 && isSpeciesPrefix(components.get(i - 1))) {
-                symbol = components.get(i - 1).getComponentValue().trim() + symbol;
+            if (target == Target.COMPONENT) {
+                StringBuilder prefixes = new StringBuilder();
+                for (int p = prefixStart(components, i); p < i; p++) {
+                    prefixes.append(components.get(p).getComponentValue().trim());
+                }
+                symbol = prefixes + symbol;
             }
             parts.add(new Part(c, symbol, relation, target));
         }
@@ -218,20 +225,27 @@ final class ConstructCassettes {
         if (c.getComponentZdbID() != null || c.getComponentValue() == null || !c.getComponentValue().matches(".*[A-Za-z].*")) {
             return false;
         }
-        int before = i - 1;
-        if (before >= 0 && isSpeciesPrefix(components.get(before))) {
-            before--;
-        }
+        int before = prefixStart(components, i) - 1;
         int after = i + 1;
         return (before < 0 || isSeparator(components.get(before)))
             && (after >= components.size() || isSeparator(components.get(after)));
     }
 
-    /** Hsa., Xla., HSV., ... (controlled vocabulary). */
-    private static boolean isSpeciesPrefix(ConstructComponent c) {
+    /** Where the run of prefixes in front of component i starts (i itself when it has none). */
+    private static int prefixStart(List<ConstructComponent> components, int i) {
+        int start = i;
+        while (start > 0 && isPrefix(components.get(start - 1))) {
+            start--;
+        }
+        return start;
+    }
+
+    /** A species prefix (Hsa., Xla., HSV., ...) or a modifier (dn, ca, bs), both controlled vocabulary. */
+    private static boolean isPrefix(ConstructComponent c) {
+        String id = c.getComponentZdbID();
         String value = c.getComponentValue();
-        return c.getComponentZdbID() != null && c.getComponentZdbID().startsWith("ZDB-CV")
-            && value != null && value.trim().matches("[A-Za-z]+\\.");
+        return id != null && id.startsWith("ZDB-CV") && value != null
+            && (MODIFIERS.contains(id) || value.trim().matches("[A-Za-z]+\\."));
     }
 
     /** -, :, ",", ( and ), the construct wrapper and its prefix pieces. */
