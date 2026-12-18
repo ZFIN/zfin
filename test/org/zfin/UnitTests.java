@@ -11,6 +11,7 @@ import org.zfin.antibody.AntibodyRegistryIdValidationTest;
 import org.zfin.antibody.presentation.AntibodySearchCriteriaTest;
 import org.zfin.marker.agr.AuthorFormatCheckerTest;
 import org.zfin.marker.agr.AuthorStringParserTest;
+import org.zfin.marker.agr.ConstructCassettesTest;
 import org.zfin.database.DatabaseServiceTest;
 import org.zfin.datatransfer.go.GafErrorSummaryTest;
 import org.zfin.datatransfer.go.GafJobEntryFormattersTest;
@@ -87,6 +88,7 @@ import org.zfin.util.*;
         AuthorFormatCheckerTest.class,
         PublicationAuthorFormatReportTaskTest.class,
         AuthorStringParserTest.class,
+        ConstructCassettesTest.class,
         BeanCompareServiceTest.class,
         //BlastNonDBTest.class,
         BlastPresentationServiceTest.class,
