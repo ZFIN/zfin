@@ -97,6 +97,10 @@ public class GPIFileVer2 extends AbstractScriptWrapper {
     /**
      * The gene's DB xrefs as CURIEs, each once: a gene can carry the same accession under two
      * reference databases that map to one prefix.
+     *
+     * <p>An accession can hold several IDs separated by commas: FishMiRNA-Expression stores both
+     * mature miRNAs of a precursor (FMDANRERM0001,FMDANRERM0240) so its web link shows them
+     * together. A GPI xref is a single ID, so each becomes its own CURIE (ZFIN-10681).
      */
     static Set<String> dbXrefs(Collection<? extends DBLink> dbLinks) {
         Set<String> xrefs = new LinkedHashSet<>();
@@ -108,7 +112,12 @@ public class GPIFileVer2 extends AbstractScriptWrapper {
             if (dbName == null) {
                 continue;
             }
-            xrefs.add(curiePrefix(dbName) + ":" + dblink.getAccessionNumber());
+            String prefix = curiePrefix(dbName);
+            for (String accession : dblink.getAccessionNumber().split(",")) {
+                if (!accession.isBlank()) {
+                    xrefs.add(prefix + ":" + accession.trim());
+                }
+            }
         }
         return xrefs;
     }

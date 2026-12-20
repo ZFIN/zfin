@@ -44,6 +44,16 @@ public class GPIFileVer2Test {
     }
 
     @Test
+    public void commaSeparatedAccessionsBecomeSeparateXrefs() {
+        // mir210 (ZDB-MIRNAG-041228-8): both mature miRNAs in one FishMiRNA-Expression accession
+        List<MarkerDBLink> links = List.of(
+            link(ForeignDB.AvailableName.FISHMIRNA_EXPRESSION, "FMDANRERM0121,FMDANRERM0371"),
+            link(ForeignDB.AvailableName.FISHMIRNA, "FMDANRERG0167"));
+        assertEquals(List.of("FishMiRNA-Expression:FMDANRERM0121", "FishMiRNA-Expression:FMDANRERM0371", "FishMiRNA:FMDANRERG0167"),
+            List.copyOf(GPIFileVer2.dbXrefs(links)));
+    }
+
+    @Test
     public void otherPrefixesAreUnchanged() {
         assertEquals("NCBIGene", GPIFileVer2.curiePrefix(ForeignDB.AvailableName.GENE));
         assertEquals("RefSeq", GPIFileVer2.curiePrefix(ForeignDB.AvailableName.REFSEQ));
