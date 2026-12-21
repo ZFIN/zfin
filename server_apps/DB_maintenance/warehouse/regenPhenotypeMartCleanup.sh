@@ -19,6 +19,9 @@ if [ $? -ne 0 ]; then
     exit 1;
 fi
 
+# pheno_term_fast_search is now updated in place (ZFIN-10368), so it no longer
+# creates *_old_ tables. Copies left from before that change are still dropped
+# here; once they are gone this is a no-op.
 echo "Cleaning pheno_term_fast_search_old_ tables";
 echo "select regen_cleanup_renamed_tables('pheno_term_fast_search_old_')" | ${PGBINDIR}/psql -v ON_ERROR_STOP=1 $DBNAME;
 if [ $? -ne 0 ]; then
