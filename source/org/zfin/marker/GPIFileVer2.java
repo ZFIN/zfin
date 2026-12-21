@@ -4,15 +4,13 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.zfin.ontology.datatransfer.AbstractScriptWrapper;
 import org.zfin.properties.ZfinPropertiesEnum;
 import org.zfin.sequence.DBLink;
+import org.zfin.sequence.ForeignDB;
 import org.zfin.sequence.service.TranscriptService;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPOutputStream;
 
@@ -70,31 +68,7 @@ public class GPIFileVer2 extends AbstractScriptWrapper {
                 csvRow.add("");
                 csvRow.add("ZFIN:" + gene.getZdbID());
                 csvRow.add("");
-                List<String> geneDbLinks = new ArrayList<>();
-                if (CollectionUtils.isNotEmpty(gene.getDbLinks())) {
-                    for (DBLink dblink : gene.getDbLinks()) {
-                        String dbName = dblink.getReferenceDatabase().getForeignDB().getDbName().toString();
-                        if (dbName == null) {
-                            continue;
-                        }
-                        if (Objects.equals(dbName, "Ensembl(GRCz11)")) {
-                            dbName = "ENSEMBL";
-                        }
-                        if (Objects.equals(dbName, "UniProtKB-KW")) {
-                            dbName = "UniProtKB";
-                        }
-                        if (Objects.equals(dbName, "Gene")) {
-                            dbName = "NCBIGene";
-                        }
-                        if (Objects.equals(dbName, "Alliance")) {
-                            dbName = "ZFIN";
-                        }
-                        if (dbName.contains("miR")) {
-                            dbName = "ZFIN";
-                        }
-                        geneDbLinks.add(dbName + ":" + dblink.getAccessionNumber());
-                    }
-                }
+                List<String> geneDbLinks = new ArrayList<>(dbXrefs(gene.getDbLinks()));
                 List<DBLink> relatedRNACentralIdDbLinks = TranscriptService.getRelatedRNACentralIDs(gene);
                 geneDbLinks.addAll(relatedRNACentralIdDbLinks.stream().map(id -> "RNAcentral:" + id.getAccessionNumber() + "_7955").toList()); //TODO: add taxon ID to GPI file version 1 also?
 
@@ -106,5 +80,62 @@ public class GPIFileVer2 extends AbstractScriptWrapper {
             }
             System.out.println("Wrote GPI2 file to " + gpiFile.getAbsolutePath() + " with " + genes.size() + " genes");
         }
+    }
+
+    /**
+     * Ensembl reference databases per assembly. Their names carry the assembly in parentheses, which a
+     * CURIE prefix cannot (ZFIN-10682). Each assembly has its own ENSDARG range (GRCz12tu 00160...,
+     * GRCz12ab 00180...), so the stable ID already says which assembly it belongs to and all of them
+     * are written as ENSEMBL.
+     */
+    private static final Set<ForeignDB.AvailableName> ENSEMBL_ASSEMBLIES = EnumSet.of(
+        ForeignDB.AvailableName.ENSEMBL_GRCZ11_,
+        ForeignDB.AvailableName.ENSEMBL_GRCZ12TU_,
+        ForeignDB.AvailableName.ENSEMBL_GRCZ12AB_,
+        ForeignDB.AvailableName.ENSEMBL_GRCZ13AB_);
+
+    /**
+     * The gene's DB xrefs as CURIEs, each once: a gene can carry the same accession under two
+     * reference databases that map to one prefix.
+     *
+     * <p>An accession can hold several IDs separated by commas: FishMiRNA-Expression stores both
+     * mature miRNAs of a precursor (FMDANRERM0001,FMDANRERM0240) so its web link shows them
+     * together. A GPI xref is a single ID, so each becomes its own CURIE (ZFIN-10681).
+     */
+    static Set<String> dbXrefs(Collection<? extends DBLink> dbLinks) {
+        Set<String> xrefs = new LinkedHashSet<>();
+        if (CollectionUtils.isEmpty(dbLinks)) {
+            return xrefs;
+        }
+        for (DBLink dblink : dbLinks) {
+            ForeignDB.AvailableName dbName = dblink.getReferenceDatabase().getForeignDB().getDbName();
+            if (dbName == null) {
+                continue;
+            }
+            String prefix = curiePrefix(dbName);
+            for (String accession : dblink.getAccessionNumber().split(",")) {
+                if (!accession.isBlank()) {
+                    xrefs.add(prefix + ":" + accession.trim());
+                }
+            }
+        }
+        return xrefs;
+    }
+
+    static String curiePrefix(ForeignDB.AvailableName dbName) {
+        if (ENSEMBL_ASSEMBLIES.contains(dbName)) {
+            return "ENSEMBL";
+        }
+        String name = dbName.toString();
+        if (Objects.equals(name, "UniProtKB-KW")) {
+            return "UniProtKB";
+        }
+        if (Objects.equals(name, "Gene")) {
+            return "NCBIGene";
+        }
+        if (Objects.equals(name, "Alliance") || name.contains("miR")) {
+            return "ZFIN";
+        }
+        return name;
     }
 }
