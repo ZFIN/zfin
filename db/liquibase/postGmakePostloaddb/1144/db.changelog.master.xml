@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+    <include file="db/liquibase/postGmakePostloaddb/1144/ZFIN-8560-issn-for-journal-of-icthiology.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1144/ZFIN-8598-new-feature-marker-rel-type.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1144/ZFIN-8521.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1144/ZFIN-8620.xml" />
+    <include file="db/liquibase/postGmakePostloaddb/1144/ZFIN-8637.sql" />
+</databaseChangeLog>

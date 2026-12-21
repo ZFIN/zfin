@@ -16,7 +16,7 @@ docker compose -f ~/zfin/docker/docker-compose.yml run --rm compile \
 
 | You changed... | Run | Why |
 |---|---|---|
-| GWT client code (`source/org/zfin/gwt/**/*.java`, `*.ui.xml`) | `gradle gwtCompile` | Apache serves the compiled JS directly from `$TARGETROOT/home/gwt/`. No Tomcat redeploy needed. |
+| GWT client code (`source/org/zfin/gwt/**/*.java`, `src/main/resources/org/zfin/gwt/**/*.ui.xml`) | `gradle gwtCompile` | Apache serves the compiled JS directly from `$TARGETROOT/home/gwt/`. No Tomcat redeploy needed. |
 | Server-side Java (RPC services, business logic, Hibernate entities) | `gradle dirtycopy` | Copies new `.class` files from `home/WEB-INF/classes/` into `webapps/ROOT/`. Tomcat hot-reloads the context. |
 | `frontend/css/**` or `frontend/javascript/**` (CSS, SCSS, JS, TSX) | `gradle dirtydeploy` | `npmBuild` rebuilds the webpack bundles **and** `dirtycopy` syncs the new `asset-manifest.json` into Tomcat's classpath. |
 | JSPs / tag files | `gradle jspcopy` (or `gradle dirtycopy`) | Tomcat recompiles JSPs on next request. |

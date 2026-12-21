@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+
+
+
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8519.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8520.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8531-construct-relationship.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8504.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8512.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8541.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8514.sql" />
+    <include file="db/liquibase/postGmakePostloaddb/1143/ZFIN-8607.sql" />
+
+
+</databaseChangeLog>
