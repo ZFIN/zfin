@@ -289,27 +289,30 @@ public class LookupComposite extends Composite implements Revertible {
                     suggestBox.setText(extractPureTermNameHtml(displayString));
                     doSubmit(termID);
                 } else if (termID != null) {
-                    if (useIdAsValue && termInfoTable != null) {
+                    String text = extractPureTermNameHtml(displayString).trim();
+                    // The wildcard option ("*heart*") is a search, not a term, so it is handled before the
+                    // term-info lookup: looking up "heart*" as a term finds nothing, and the term page,
+                    // which uses IDs as values, then never left the page (ZFIN-10689).
+                    // ToDo: This only works for ontology term auto-completes. Not for other entity lookups that
+                    // are used with this logic.
+                    if (displayString.contains("*") && ontology != null) {
+                        suggestBox.setText(text);
+                        doSubmit("term?name=" + termID + "&ontologyName=" + ontology.getDBName());
+                    } else if (useIdAsValue && termInfoTable != null) {
                         lookupRPC.getTermInfo(ontology, termID,
                                 new TermInfoCallBack(termInfoTable, termID) {
                                     @Override
                                     public void onSuccess(TermDTO termInfoDTO) {
                                         super.onSuccess(termInfoDTO);
-                                        doSubmit(termInfoDTO.getName());
+                                        if (termInfoDTO != null) {
+                                            doSubmit(termInfoDTO.getName());
+                                        }
                                     }
                                 }
                         );
                     } else {
-                        String text = extractPureTermNameHtml(displayString).trim();
                         suggestBox.setText(text);
-                        // handle wildcard cases
-                        // ToDo: This only works for ontology term auto-completes. Not for other entity lookups that
-                        // are used with this logic.
-                        if (displayString.contains("*")) {
-                            String queryString = "term?name=" + termID + "&ontologyName=" + ontology.getDBName();
-                            doSubmit(queryString);
-                        } else
-                            doSubmit(termID);
+                        doSubmit(termID);
                     }
                 }
             }
@@ -379,12 +382,7 @@ public class LookupComposite extends Composite implements Revertible {
     }
 
     public static String extractPureTermNameHtml(String suggestion) {
-        if (suggestion == null)
-            return "";
-        suggestion = suggestion.substring(0, suggestion.indexOf("-->"));
-        suggestion = suggestion.replace("<!--", "");
-        suggestion = suggestion.replace("-->", "");
-        return suggestion;
+        return StringUtils.termNameOfSuggestion(suggestion);
     }
 
     protected void doSubmit(final String text) {

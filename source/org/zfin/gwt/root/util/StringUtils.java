@@ -194,5 +194,20 @@ public class StringUtils implements IsSerializable {
         return obj == null ? "" : obj.toString();
     }
 
-
+    /**
+     * The term name out of a term suggestion, "<!--apoptotic body --><strong>apoptotic</strong> body".
+     * Other entries, like the lookup's wildcard option "*heart*", carry no "-->" and are returned as
+     * they are; cutting at the missing marker threw, which aborted the selection of the wildcard
+     * option (ZFIN-10689).
+     */
+    public static String termNameOfSuggestion(String suggestion) {
+        if (suggestion == null) {
+            return "";
+        }
+        int end = suggestion.indexOf("-->");
+        if (end < 0) {
+            return suggestion;
+        }
+        return suggestion.substring(0, end).replace("<!--", "");
+    }
 }
