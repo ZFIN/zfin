@@ -7,6 +7,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.Errors;
+import org.springframework.validation.MapBindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.zfin.antibody.Antibody;
 import org.zfin.antibody.AntibodyService;
@@ -19,6 +20,7 @@ import org.zfin.profile.service.BeanCompareService;
 import org.zfin.profile.service.BeanFieldUpdate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 import static org.zfin.repository.RepositoryFactory.getMarkerRepository;
@@ -75,12 +77,24 @@ public class AntibodyDetailsController {
             }
         }
 
-        List<BeanFieldUpdate> updates = new ArrayList<>();
-
         //special logic for name change:
         //  antibody rules require the name and abbreviation be the same
-        //  need a publication reference
+        //  need a publication reference, checked here before anything is changed (ZFIN-10333)
         BeanFieldUpdate nameUpdate = beanCompareService.compareBeanField("name", antibody, formData);
+        if (nameUpdate != null) {
+            try {
+                publicationID = AntibodyService.validateNameChangePublication(publicationID);
+            } catch (IllegalArgumentException e) {
+                HibernateUtil.rollbackTransaction();
+                // publicationID is a request parameter, not an Antibody property, so the errors are keyed by name
+                Errors errors = new MapBindingResult(new HashMap<>(), "antibody");
+                errors.rejectValue("publicationID", "antibody.publicationID.invalid", e.getMessage());
+                throw new InvalidWebRequestException(e.getMessage(), errors);
+            }
+        }
+
+        List<BeanFieldUpdate> updates = new ArrayList<>();
+
         if (nameUpdate != null) {
             BeanFieldUpdate abbreviationUpdate = nameUpdate.clone();
             abbreviationUpdate.setField("abbreviation");

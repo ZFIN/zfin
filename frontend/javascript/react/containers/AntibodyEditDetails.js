@@ -58,9 +58,10 @@ const AntibodyEditDetails = ({
                 setAntibodyDetails(updated);
             } catch (error) {
                 // a validation failure (HTTP 422) names the field; show its message on that field
-                const fieldError = error?.responseJSON?.fieldErrors?.find(e => e.field === 'abregistryIDs');
-                if (fieldError) {
-                    setFieldMeta('abregistryIDs', { error: fieldError.message });
+                const fieldErrors = (error?.responseJSON?.fieldErrors || [])
+                    .filter(e => e.field === 'abregistryIDs' || e.field === 'publicationID');
+                if (fieldErrors.length > 0) {
+                    fieldErrors.forEach(e => setFieldMeta(e.field, { error: e.message }));
                     setMeta({ serverError: null });
                 } else {
                     setMeta({ serverError: error });
@@ -72,6 +73,9 @@ const AntibodyEditDetails = ({
 
     const isPristine = useMemo(() => equal(values, antibodyDetails), [values, antibodyDetails]);
     const isNamePristine = useMemo(() => values.name === antibodyDetails.name, [values, antibodyDetails]);
+    // a renamed antibody needs a publication (ZFIN-10333). The field's own check only runs once it is edited,
+    // so an untouched, empty field has to block saving here.
+    const isMissingNameChangePub = !isNamePristine && !(values.publicationID || '').trim();
 
     return (
         <Form>
@@ -97,7 +101,9 @@ const AntibodyEditDetails = ({
                     // inputClassName='col-md-10'
                     // onChange={handlePubInputChange}
                     validate={value => {
-                        if (!value) {
+                        // editing the field clears an error returned by the server
+                        setFieldMeta('publicationID', { error: null });
+                        if (!value || !value.trim()) {
                             return 'A publication ZDB ID is required for name changes';
                         }
                         return false;
@@ -183,10 +189,12 @@ const AntibodyEditDetails = ({
                         loading={isSubmitting}
                         type='submit'
                         className='btn btn-primary'
-                        disabled={isSubmitting || isPristine || !isValid}
+                        disabled={isSubmitting || isPristine || !isValid || isMissingNameChangePub}
                     >
                         Save
                     </LoadingButton>
+
+                    {isMissingNameChangePub && <span className='text-danger'>A publication ZDB ID is required for name changes</span>}
 
                     {isSubmitted && isPristine && <span className='text-success'><i className='fas fa-check'/> Saved</span>}
 
