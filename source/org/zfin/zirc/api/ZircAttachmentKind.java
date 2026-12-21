@@ -104,6 +104,11 @@ public enum ZircAttachmentKind {
                 Map.entry("jpeg", "image/jpeg"),
                 Map.entry("png",  "image/png"),
                 Map.entry("gif",  "image/gif"),
+                // Phenotype images (ZFIN-10635): served as images so the form
+                // can show their thumbnails. The phenotype bucket takes any
+                // extension; the assay image buckets do not list these.
+                Map.entry("webp", "image/webp"),
+                Map.entry("bmp",  "image/bmp"),
                 Map.entry("pdf",  "application/pdf"),
                 Map.entry("txt",  "text/plain"),
                 // FASTA is plain text; no registered type worth preferring.

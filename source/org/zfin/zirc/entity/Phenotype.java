@@ -56,6 +56,11 @@ public class Phenotype implements Serializable {
     @Column(name = "p_hpf_end")
     private Integer hpfEnd;
 
+    // The unit the window was entered in: hpf, dpf or mpf (ZFIN-10671). The values
+    // stay in hours; this only says how to show them. Null on rows saved before.
+    @Column(name = "p_time_unit")
+    private String timeUnit;
+
     // Server-managed cache: derived from hpfStart via the STAGE lookup
     // on each save. Clients render it read-only.
     @Column(name = "p_stage")

@@ -28,6 +28,7 @@ public final class PhenotypeStatusComputer {
         DESCRIPTION              ("description"),
         HPF_START                ("hpfStart"),
         HPF_END                  ("hpfEnd"),
+        TIME_UNIT                ("timeUnit"),
         STAGE                    ("stage"),
         ZFIN_IMAGE_PERMISSION    ("zfinImagePermission"),
         ZIRC_IMAGE_PERMISSION    ("zircImagePermission"),

@@ -26,6 +26,8 @@ public record PhenotypeDTO(
         // Timing
         Integer hpfStart,
         Integer hpfEnd,
+        // hpf, dpf or mpf: the unit the window was entered in (ZFIN-10671)
+        String timeUnit,
         String stage,
         // Image permissions
         Boolean zfinImagePermission,
@@ -66,6 +68,7 @@ public record PhenotypeDTO(
                 p.getDescription(),
                 p.getHpfStart(),
                 p.getHpfEnd(),
+                p.getTimeUnit(),
                 p.getStage(),
                 p.getZfinImagePermission(),
                 p.getZircImagePermission(),

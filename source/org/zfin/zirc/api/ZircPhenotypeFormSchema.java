@@ -32,9 +32,10 @@ import java.util.function.Function;
  * {@code text} columns; both render with the {@code selectWithOther}
  * dropdown (segregation closed, type with an Other free-text option).
  *
- * <p>The hpf/dpf unit toggle is purely UI state and lives in the
- * {@code phenotypeTiming} renderer — the wire format is always
- * integer hpf, mirroring the alt-branch (ZFIN-10265) decision.
+ * <p>The timing values are always integer hpf on the wire, mirroring the
+ * alt-branch (ZFIN-10265) decision. {@code timeUnit} records the unit the
+ * submitter picked on the {@code phenotypeTiming} row (hpf, dpf or mpf), so
+ * the form shows the window back the way it was entered (ZFIN-10671).
  */
 public final class ZircPhenotypeFormSchema {
 
@@ -97,12 +98,13 @@ public final class ZircPhenotypeFormSchema {
     public static JsonSchema schema() {
         Map<String, JsonSchema> properties = new LinkedHashMap<>();
         properties.put("description",             StringSchema.of("Description", 5000));
-        // Timing — wire is always hpf integer; unit toggle is UI-only.
+        // Timing — wire is always hpf integer; timeUnit is the unit entered.
         // The label belongs to hpfStart because the phenotypeTiming widget
         // draws the whole row (unit toggle, Start, End) from this one Control,
         // so this string is the row's label (ZFIN-10449).
         properties.put("hpfStart",                new NumberSchema(TIMING_LABEL, Boolean.TRUE));
         properties.put("hpfEnd",                  new NumberSchema("End (hpf)", Boolean.TRUE));
+        properties.put("timeUnit",                StringSchema.of("Unit", 3));
         properties.put("stage",                   StringSchema.of("Stage", 255));
         // Image permissions
         properties.put("zfinImagePermission",     BooleanSchema.nullable("ZFIN image permission"));
@@ -244,6 +246,7 @@ public final class ZircPhenotypeFormSchema {
             field("/description",             Phenotype::getDescription,             (p, v) -> p.setDescription(text(v))),
             field("/hpfStart",                Phenotype::getHpfStart,                (p, v) -> p.setHpfStart(intNullable(v))),
             field("/hpfEnd",                  Phenotype::getHpfEnd,                  (p, v) -> p.setHpfEnd(intNullable(v))),
+            field("/timeUnit",                Phenotype::getTimeUnit,                (p, v) -> p.setTimeUnit(timeUnit(v))),
             field("/stage",                   Phenotype::getStage,                   (p, v) -> p.setStage(text(v))),
             field("/zfinImagePermission",     Phenotype::getZfinImagePermission,     (p, v) -> p.setZfinImagePermission(boolNullable(v))),
             field("/zircImagePermission",     Phenotype::getZircImagePermission,     (p, v) -> p.setZircImagePermission(boolNullable(v))),
@@ -273,6 +276,17 @@ public final class ZircPhenotypeFormSchema {
         return Map.entry(path, new FieldDescriptor(
                 p -> MAPPER.valueToTree(getter.apply(p)),
                 setter));
+    }
+
+    /** The units the timing row offers (ZFIN-10671); anything else is a 400. */
+    static final List<String> TIME_UNITS = List.of("hpf", "dpf", "mpf");
+
+    private static String timeUnit(JsonNode v) {
+        String unit = text(v);
+        if (unit != null && !TIME_UNITS.contains(unit)) {
+            throw new IllegalArgumentException("Expected one of " + TIME_UNITS + " or null, got: " + v);
+        }
+        return unit;
     }
 
     private static String text(JsonNode v) {

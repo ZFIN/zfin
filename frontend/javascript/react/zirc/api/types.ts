@@ -181,6 +181,7 @@ export interface PhenotypeDTO {
     description: string | null;
     hpfStart: number | null;
     hpfEnd: number | null;
+    timeUnit: string | null;
     stage: string | null;
     zfinImagePermission: boolean | null;
     zircImagePermission: boolean | null;

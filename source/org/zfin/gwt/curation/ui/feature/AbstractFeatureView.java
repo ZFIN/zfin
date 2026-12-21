@@ -559,15 +559,12 @@ public abstract class AbstractFeatureView extends Composite implements Revertibl
 
     /** True when a variant was edited, added or cancelled since the feature was loaded. */
     boolean areVariantsChanged() {
-        if (variantViews.size() != loadedVariantCount) {
-            return true;
-        }
+        // every block is checked, also after an addition: the check marks each block's fields dirty or clean
+        boolean changed = variantViews.size() != loadedVariantCount;
         for (VariantView variantView : variantViews) {
-            if (variantView.isChanged()) {
-                return true;
-            }
+            changed |= variantView.isChanged();
         }
-        return false;
+        return changed;
     }
 
     void setVariantsMessage(String text) {

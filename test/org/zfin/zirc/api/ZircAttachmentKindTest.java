@@ -205,6 +205,14 @@ public class ZircAttachmentKindTest {
         assertEquals("text/plain", ZircAttachmentKind.contentTypeFor("reads.fa"));
     }
 
+    /** Phenotype images in WebP and BMP are served as images, for their thumbnails (ZFIN-10635). */
+    @Test
+    public void webpAndBmpAreServedAsImages() {
+        assertEquals("image/webp", ZircAttachmentKind.contentTypeFor("fin.webp"));
+        assertEquals("image/bmp", ZircAttachmentKind.contentTypeFor("fin.bmp"));
+        assertEquals("image/webp", ZircAttachmentKind.contentTypeFor("FIN.WEBP"));
+    }
+
     /** Uppercase names must resolve to the same type, not the fallback. */
     @Test
     public void contentTypeIgnoresCase() {

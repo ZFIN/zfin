@@ -1,4 +1,5 @@
 import type { FieldStatus } from './components/StatusBadge';
+import type { MutationNavEntry } from './pageChrome';
 
 /** Entity id → field name → status, as ZircDashboardController serializes it. */
 export type PerEntityStatus = Record<string, Record<string, FieldStatus>>;
@@ -30,7 +31,30 @@ export type StatusPayload = {
     assaySectionStatus: PerEntityStatus;
     phenotypeFieldStatus: PerEntityStatus;
     phenotypeSectionStatus: PerEntityStatus;
+    // The left nav's entries under "Mutations", with badges. The nav is
+    // server-rendered; syncMutationNav rebuilds that part from this.
+    mutationNav?: MutationNavEntry[];
 };
+
+/** A payload with every map empty: what a page shows before any status is known. */
+export function emptyStatusPayload(): StatusPayload {
+    return {
+        fieldStatus: {},
+        sectionStatus: {},
+        fieldSectionMap: {},
+        mutationFieldStatus: {},
+        mutationSectionStatus: {},
+        mutationOverallStatus: {},
+        geneFieldStatus: {},
+        geneSectionStatus: {},
+        lesionFieldStatus: {},
+        lesionSectionStatus: {},
+        assayFieldStatus: {},
+        assaySectionStatus: {},
+        phenotypeFieldStatus: {},
+        phenotypeSectionStatus: {},
+    };
+}
 
 /**
  * Fetch the status payload for a submission.
