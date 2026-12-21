@@ -14,7 +14,7 @@ INSERT INTO sequence_feature_chromosome_location_generated (sfclg_data_zdb_id,
                                                             sfclg_location_source,
                                                             sfclg_location_subsource,
                                                             sfclg_assembly)
-SELECT sfclg_data_zdb_id,
+SELECT DISTINCT sfclg_data_zdb_id,
        sfclg_chromosome,
        sfclg_start,
        sfclg_end,
@@ -26,4 +26,5 @@ SELECT sfclg_data_zdb_id,
  WHERE sfclg_location_source = 'NCBILoader'
    AND sfclg_assembly = 'GRCz12tu'
    AND sfclg_start IS NOT NULL
-   AND sfclg_end IS NOT NULL;
+   AND sfclg_end IS NOT NULL
+ON CONFLICT DO NOTHING;

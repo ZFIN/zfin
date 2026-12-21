@@ -115,9 +115,17 @@ public class GenomeLocation implements Serializable, Comparable<GenomeLocation> 
             if (chromosome == null || start == null || end == null) {
                 return null;
             }
-            return source.getUrl() + "chr" + chromosome + ":" + start + "-" + end;
+            return source.getUrl() + ucscChromosome(chromosome) + ":" + start + "-" + end;
         }
         return source.getUrl() + accessionNumber;
+    }
+
+    /**
+     * UCSC's name for a chromosome: "chr" plus ZFIN's name, except the mitochondrion, which ZFIN stores as MT
+     * (NC_002333.2) and UCSC calls chrM.
+     */
+    static String ucscChromosome(String chromosome) {
+        return "chr" + ("MT".equals(chromosome) ? "M" : chromosome);
     }
 
     public GenomeBrowserTrack getGenomeBrowserTrack() {

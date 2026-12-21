@@ -18,6 +18,14 @@ public class GenomeLocationUrlTest {
     }
 
     @Test
+    public void theMitochondrionIsChrMAtUcsc() {
+        // TALEN1-mt-co3 (ZDB-TALEN-240822-1) on GRCz12tu MT; the hub names NC_002333.2 chrM, not chrMT
+        GenomeLocation location = location(GenomeLocation.Source.UCSC, "MT", 10190, 10207, null);
+        assertEquals("https://genome.ucsc.edu/cgi-bin/hgTracks?db=GCF_049306965.1&position=chrM:10190-10207",
+            location.getUrl());
+    }
+
+    @Test
     public void ucscWithoutAPositionHasNoLink() {
         // the GRCz11 rows written before ZFIN-9812 carried only a RefSeq accession
         assertNull(location(GenomeLocation.Source.UCSC, "8", null, null, "NM_131468").getUrl());

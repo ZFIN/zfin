@@ -131,7 +131,7 @@ insert into sequence_feature_chromosome_location_generated (sfclg_data_zdb_id,
                                                             sfclg_location_source,
                                                             sfclg_location_subsource,
                                                             sfclg_assembly)
-select sfclg_data_zdb_id,
+select distinct sfclg_data_zdb_id,
        sfclg_chromosome,
        sfclg_start,
        sfclg_end,
@@ -143,7 +143,8 @@ select sfclg_data_zdb_id,
  where sfclg_location_source = 'NCBILoader'
    and sfclg_assembly = 'GRCz12tu'
    and sfclg_start is not null
-   and sfclg_end is not null;
+   and sfclg_end is not null
+on conflict do nothing;
 
 
 
