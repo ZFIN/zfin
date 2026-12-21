@@ -8,7 +8,7 @@ import {
     rankWith,
 } from '@jsonforms/core';
 import { withJsonFormsControlProps, useJsonForms } from '@jsonforms/react';
-import { viewConfigFrom, leafOf, commentsEnabled } from '../useViewConfig';
+import { viewConfigFrom, leafOf, commentsEnabled, fieldDomId, fieldLabelId } from '../useViewConfig';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FieldHistory } from '../../components/FieldHistory';
 import { FieldComments } from '../../components/FieldComments';
@@ -45,8 +45,8 @@ function VendorCatalogRenderer({
     if (visible === false) {return null;}
 
     const fieldName = leafOf(path);
-    const catalogId = `fr-${fieldName}`;
-    const labelId = `fr-label-${fieldName}`;
+    const catalogId = fieldDomId(config, fieldName);
+    const labelId = fieldLabelId(config, fieldName);
     const view = viewConfigFrom(config);
 
     const opts = ((uischema as { options?: VendorCatalogOptions } | undefined)?.options) ?? {};

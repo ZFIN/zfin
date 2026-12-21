@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.junit.Test;
 import org.zfin.zirc.api.ZircFormSchema;
-import org.zfin.zirc.api.ZircMutationFormSchema;
 import org.zfin.zirc.api.ZircPhenotypeFormSchema;
 
 import java.util.List;
@@ -57,14 +56,15 @@ public class YesNoUnknownTest {
 
     @Test
     public void roundTripsThroughTheEntityColumns() {
-        Mutation m = new Mutation();
-        assertNull(m.getHomozygousLethal());
+        // Homozygous Lethal lives on the phenotype since ZFIN-10672.
+        Phenotype p = new Phenotype();
+        assertNull(p.getHomozygousLethal());
         for (YesNoUnknown answer : YesNoUnknown.values()) {
-            m.setHomozygousLethal(answer);
-            assertEquals(answer, m.getHomozygousLethal());
+            p.setHomozygousLethal(answer);
+            assertEquals(answer, p.getHomozygousLethal());
         }
-        m.setHomozygousLethal(null);
-        assertNull(m.getHomozygousLethal());
+        p.setHomozygousLethal(null);
+        assertNull(p.getHomozygousLethal());
     }
 
     /** Changing an "unknown" answer to Yes must clear the flag, or the read would still say unknown. */
@@ -77,19 +77,19 @@ public class YesNoUnknownTest {
     }
 
     @Test
-    public void mutationFieldDescriptorRoundTripsAndRejects() {
-        ZircMutationFormSchema.FieldDescriptor d = ZircMutationFormSchema.FIELDS.get("/homozygousLethal");
-        Mutation m = new Mutation();
+    public void homozygousLethalFieldDescriptorRoundTripsAndRejects() {
+        ZircPhenotypeFormSchema.FieldDescriptor d = ZircPhenotypeFormSchema.FIELDS.get("/homozygousLethal");
+        Phenotype p = new Phenotype();
 
-        d.write().accept(m, NODES.textNode("unknown"));
-        assertEquals(NODES.textNode("unknown"), d.read().apply(m));
+        d.write().accept(p, NODES.textNode("unknown"));
+        assertEquals(NODES.textNode("unknown"), d.read().apply(p));
 
-        d.write().accept(m, NODES.booleanNode(false));
-        assertEquals(NODES.booleanNode(false), d.read().apply(m));
+        d.write().accept(p, NODES.booleanNode(false));
+        assertEquals(NODES.booleanNode(false), d.read().apply(p));
 
-        assertThrows(IllegalArgumentException.class, () -> d.write().accept(m, NODES.textNode("maybe")));
+        assertThrows(IllegalArgumentException.class, () -> d.write().accept(p, NODES.textNode("maybe")));
         assertEquals("a rejected value leaves the stored answer alone",
-                YesNoUnknown.NO, m.getHomozygousLethal());
+                YesNoUnknown.NO, p.getHomozygousLethal());
     }
 
     @Test

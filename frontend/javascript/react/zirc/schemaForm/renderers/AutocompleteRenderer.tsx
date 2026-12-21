@@ -16,7 +16,7 @@ import {
 } from '../../api/queries';
 import { api } from '../../api/client';
 import { AutocompleteItemDTO } from '../../api/types';
-import { viewConfigFrom, leafOf, commentsEnabled } from '../useViewConfig';
+import { viewConfigFrom, leafOf, commentsEnabled, fieldDomId, fieldLabelId } from '../useViewConfig';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FieldHistory } from '../../components/FieldHistory';
 import { FieldComments } from '../../components/FieldComments';
@@ -132,8 +132,8 @@ function AutocompleteRenderer({
     );
 
     const fieldName = path.split('.').pop() ?? path;
-    const inputId = `fr-${fieldName}`;
-    const labelId = `fr-label-${fieldName}`;
+    const inputId = fieldDomId(config, fieldName);
+    const labelId = fieldLabelId(config, fieldName);
 
     const symbolOf = (item: AutocompleteItemDTO): string => {
         const suffix = ` (${item.value})`;

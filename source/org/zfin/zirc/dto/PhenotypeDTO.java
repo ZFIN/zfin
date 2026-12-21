@@ -42,6 +42,13 @@ public record PhenotypeDTO(
         // null is "unanswered", distinct from an explicit answer.
         YesNoUnknown backgroundDependent,
         String backgroundComment,
+        // Lethality (ZFIN-10672), per phenotype; moved here from MutationDTO.
+        YesNoUnknown homozygousLethal,
+        String lethalityStageTypical,
+        String lethalitySpecificTimepoint,
+        String lethalityWindowStart,
+        String lethalityWindowEnd,
+        String lethalityAdditionalInfo,
         // Phenotype images (ZFIN-10449) — summary rows; the bytes come from
         // GET /api/zirc/phenotypes/attachments/{id}/content
         List<PhenotypeFileDTO> attachments) {
@@ -71,6 +78,12 @@ public record PhenotypeDTO(
                 p.getType(),
                 p.getBackgroundDependent(),
                 p.getBackgroundComment(),
+                p.getHomozygousLethal(),
+                p.getLethalityStageTypical(),
+                p.getLethalitySpecificTimepoint(),
+                p.getLethalityWindowStart(),
+                p.getLethalityWindowEnd(),
+                p.getLethalityAdditionalInfo(),
                 files);
     }
 }

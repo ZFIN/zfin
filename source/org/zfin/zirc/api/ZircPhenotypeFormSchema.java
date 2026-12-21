@@ -86,6 +86,10 @@ public final class ZircPhenotypeFormSchema {
     private static final String TIMING_LABEL =
             "Optimal temporal window to detect/observe the phenotype";
 
+    /** Typical lethality stages; moved here from ZircMutationFormSchema (ZFIN-10672). */
+    private static final List<String> LETHALITY_STAGES = List.of(
+            "embryonic", "larval", "juvenile", "adult", "unknown");
+
     private static final List<String> PHENOTYPE_TYPE_OPTIONS = List.of(
             "Zygotic (Z)",
             "Maternal (M)",
@@ -115,6 +119,13 @@ public final class ZircPhenotypeFormSchema {
         properties.put("backgroundDependent",    YesNoUnknownSchema.of(
                 "Is phenotype background dependent"));
         properties.put("backgroundComment",      StringSchema.of("Background comment", 5000));
+        // Lethality (ZFIN-10672) — right after background dependence, per phenotype.
+        properties.put("homozygousLethal",           YesNoUnknownSchema.of("Homozygous Lethal"));
+        properties.put("lethalityStageTypical",      StringSchema.of("Typical Lethality Stage", 255));
+        properties.put("lethalitySpecificTimepoint", StringSchema.of("Specific Timepoint", 255));
+        properties.put("lethalityWindowStart",       StringSchema.of("Lethality Window Start", 255));
+        properties.put("lethalityWindowEnd",         StringSchema.of("Lethality Window End", 255));
+        properties.put("lethalityAdditionalInfo",    StringSchema.of("Lethality Additional Info", 5000));
         // Phenotype images (ZFIN-10449) — summary rows only. Uploads go
         // through a dedicated multipart endpoint rather than the field-path
         // PATCH, which is what managesOwnPersistence on the Control declares.
@@ -135,6 +146,8 @@ public final class ZircPhenotypeFormSchema {
         // keep the comment box hidden, and const:true fails closed on null.
         Rule showWhenBackgroundDependent =
                 Rule.showWhenTrue("#/properties/backgroundDependent");
+        // Same reasoning: the lethality details only render on an explicit "yes".
+        Rule showWhenLethal = Rule.showWhenTrue("#/properties/homozygousLethal");
 
         return new VerticalLayout(List.of(
                 Group.of(null, List.of(
@@ -195,14 +208,36 @@ public final class ZircPhenotypeFormSchema {
                                         .withStandardValues(PHENOTYPE_TYPE_OPTIONS),
                                 null)
                 )),
-                // Background dependence (ZFIN-10449) — last row, with the
-                // comment box revealed only on "yes". Same shape as the
-                // Non-Mendelian reveal above, but keyed on a boolean.
+                // Background dependence (ZFIN-10449), with the comment box
+                // revealed only on "yes". Same shape as the Non-Mendelian
+                // reveal above, but keyed on a boolean.
                 Group.of(null, List.of(
                         new Control("#/properties/backgroundDependent",
                                 Options.of().withWidget("yesNoRadio"), null),
                         new Control("#/properties/backgroundComment",
                                 Options.of().withMulti(true), showWhenBackgroundDependent)
+                )),
+                // Lethality (ZFIN-10672) — directly after background
+                // dependence, per the ticket's mockup. It used to be the
+                // mutation's own Lethality section; it is asked per phenotype
+                // because the answer can differ between phenotypes.
+                Group.of(null, List.of(
+                        new Control("#/properties/homozygousLethal",
+                                Options.of().withWidget("yesNoRadio"), null),
+                        new Control("#/properties/lethalityStageTypical",
+                                Options.of().withWidget("selectWithOther").withStandardValues(LETHALITY_STAGES),
+                                showWhenLethal),
+                        new Control("#/properties/lethalitySpecificTimepoint",
+                                Options.of()
+                                        .withPlaceholder("e.g. 48 hpf")
+                                        .withHelpText("Single timepoint when most homozygotes die. Use the window fields below for a range."),
+                                showWhenLethal),
+                        new Control("#/properties/lethalityWindowStart",
+                                Options.of().withPlaceholder("e.g. 24 hpf"), showWhenLethal),
+                        new Control("#/properties/lethalityWindowEnd",
+                                Options.of().withPlaceholder("e.g. 72 hpf"), showWhenLethal),
+                        new Control("#/properties/lethalityAdditionalInfo",
+                                Options.of().withMulti(true), showWhenLethal)
                 ))
         ));
     }
@@ -222,7 +257,16 @@ public final class ZircPhenotypeFormSchema {
             field("/backgroundDependent",
                     Phenotype::getBackgroundDependent,
                     (p, v) -> p.setBackgroundDependent(YesNoUnknown.fromJson(v))),
-            field("/backgroundComment",       Phenotype::getBackgroundComment,       (p, v) -> p.setBackgroundComment(text(v)))
+            field("/backgroundComment",       Phenotype::getBackgroundComment,       (p, v) -> p.setBackgroundComment(text(v))),
+            // Lethality (ZFIN-10672)
+            field("/homozygousLethal",
+                    Phenotype::getHomozygousLethal,
+                    (p, v) -> p.setHomozygousLethal(YesNoUnknown.fromJson(v))),
+            field("/lethalityStageTypical",      Phenotype::getLethalityStageTypical,      (p, v) -> p.setLethalityStageTypical(text(v))),
+            field("/lethalitySpecificTimepoint", Phenotype::getLethalitySpecificTimepoint, (p, v) -> p.setLethalitySpecificTimepoint(text(v))),
+            field("/lethalityWindowStart",       Phenotype::getLethalityWindowStart,       (p, v) -> p.setLethalityWindowStart(text(v))),
+            field("/lethalityWindowEnd",         Phenotype::getLethalityWindowEnd,         (p, v) -> p.setLethalityWindowEnd(text(v))),
+            field("/lethalityAdditionalInfo",    Phenotype::getLethalityAdditionalInfo,    (p, v) -> p.setLethalityAdditionalInfo(text(v)))
     );
 
     private static Map.Entry<String, FieldDescriptor> field(

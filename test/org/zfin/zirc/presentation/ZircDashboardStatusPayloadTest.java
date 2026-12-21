@@ -119,11 +119,11 @@ public class ZircDashboardStatusPayloadTest {
 
         List<Map<String, Object>> groups = (List<Map<String, Object>>) nav.get(0).get("groups");
         assertEquals(List.of("General", "Mutagenesis", "Genes", "Variants", "Genotyping Assays",
-                        "Phenotypes", "Lethality", "Publications"),
+                        "Phenotypes", "Publications"),
                 groups.stream().map(g -> g.get("title")).toList());
         assertEquals(List.of("#mutation-1-general", "#mutation-1-mutagenesis", "#mutation-1-genes",
                         "#mutation-1-variants", "#mutation-1-genotyping-assays", "#mutation-1-phenotypes",
-                        "#mutation-1-lethality", "#mutation-1-publications"),
+                        "#mutation-1-publications"),
                 groups.stream().map(g -> g.get("href")).toList());
         for (Map<String, Object> g : groups) {
             assertNotNull("no badge for " + g.get("title"), g.get("status"));

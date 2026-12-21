@@ -61,12 +61,6 @@ export interface MutationDTO {
     talenSequence2: string | null;
     molecularlyCharacterized: boolean | null;
     inducedBackground: string | null;
-    homozygousLethal: YesNoUnknown | null;
-    lethalityStageTypical: string | null;
-    lethalitySpecificTimepoint: string | null;
-    lethalityWindowStart: string | null;
-    lethalityWindowEnd: string | null;
-    lethalityAdditionalInfo: string | null;
     publications: string[];
     assays: AssaySummaryDTO[];
     genes: GeneDTO[];
@@ -197,6 +191,12 @@ export interface PhenotypeDTO {
     type: string | null;
     backgroundDependent: YesNoUnknown | null;
     backgroundComment: string | null;
+    homozygousLethal: YesNoUnknown | null;
+    lethalityStageTypical: string | null;
+    lethalitySpecificTimepoint: string | null;
+    lethalityWindowStart: string | null;
+    lethalityWindowEnd: string | null;
+    lethalityAdditionalInfo: string | null;
     attachments: PhenotypeFileDTO[];
 }
 
