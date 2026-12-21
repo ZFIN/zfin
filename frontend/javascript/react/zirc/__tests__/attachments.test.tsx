@@ -2,6 +2,7 @@ import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, screen, waitFor, fireEvent } from '@testing-library/react';
 import { renderForm } from './renderHelpers';
+import { isPreviewableImage } from '../schemaForm/renderers/AttachmentsRenderer';
 
 /**
  * Per-bucket accepted file types on the attachments widget
@@ -188,5 +189,98 @@ describe('attachments bucket accepted file types', () => {
             );
         });
         h.cleanupFetch();
+    });
+});
+
+/**
+ * Phenotype image thumbnails (ZFIN-10635). Files the browser can draw get an
+ * <img> of the attachment's content URL, linking to the full image; anything
+ * else, and every assay bucket, keeps the plain filename list.
+ */
+describe('phenotype image thumbnails', () => {
+    const file = (id: number, originalFilename: string, contentType: string | null) => ({
+        id, originalFilename, contentType, fileSize: 2048,
+    });
+
+    const imagesUischema = (owner?: string) => ({
+        type: 'VerticalLayout',
+        elements: [{
+            type: 'Control',
+            scope: '#/properties/attachments',
+            options: {
+                widget: 'attachmentsList',
+                managesOwnPersistence: true,
+                label: 'Phenotype images',
+                ...(owner ? { owner } : {}),
+            },
+        }],
+    });
+
+    function renderImages(files: unknown[], opts: { owner?: string; config: Record<string, unknown> }) {
+        return renderForm({
+            schema: attachmentsSchema,
+            uischema: imagesUischema(opts.owner),
+            data: { attachments: files },
+            config: opts.config,
+        });
+    }
+
+    it('shows a thumbnail of a phenotype image, linking to the full image', () => {
+        const h = renderImages([file(7, 'fin.png', 'image/png')],
+            { owner: 'phenotype', config: { phenotypeId: 3 } });
+
+        const img = screen.getByRole('img', { name: 'Preview of fin.png' }) as HTMLImageElement;
+        assert.equal(img.getAttribute('src'), '/action/api/zirc/phenotypes/attachments/7/content');
+        assert.equal(img.closest('a')?.getAttribute('href'), '/action/api/zirc/phenotypes/attachments/7/content');
+        // the filename link is still there
+        assert.ok(screen.getByRole('link', { name: 'fin.png' }));
+        h.cleanupFetch();
+    });
+
+    it('shows no thumbnail for a file the browser cannot draw', () => {
+        const h = renderImages([file(8, 'stack.tif', 'image/tiff'), file(9, 'notes.pdf', 'application/pdf')],
+            { owner: 'phenotype', config: { phenotypeId: 3 } });
+
+        assert.equal(screen.queryByRole('img'), null);
+        assert.ok(screen.getByRole('link', { name: 'stack.tif' }));
+        assert.ok(screen.getByRole('link', { name: 'notes.pdf' }));
+        h.cleanupFetch();
+    });
+
+    it('shows no thumbnails on an assay bucket', () => {
+        const h = renderImages([file(10, 'gel.png', 'image/png')], { config: { assayId: 42 } });
+
+        assert.equal(screen.queryByRole('img'), null);
+        assert.ok(screen.getByRole('link', { name: 'gel.png' }));
+        h.cleanupFetch();
+    });
+
+    it('shows the thumbnail in the read-only view too', () => {
+        const h = renderImages([file(11, 'eye.jpg', 'image/jpeg')],
+            { owner: 'phenotype', config: { phenotypeId: 3, readonly: true } });
+
+        const img = screen.getByRole('img', { name: 'Preview of eye.jpg' });
+        assert.equal(img.getAttribute('src'), '/action/api/zirc/phenotypes/attachments/11/content');
+        assert.equal(screen.queryByRole('button', { name: 'Delete' }), null);
+        h.cleanupFetch();
+    });
+
+    it('drops a thumbnail the browser fails to load, keeping the filename link', async () => {
+        const h = renderImages([file(12, 'odd.png', 'image/png')],
+            { owner: 'phenotype', config: { phenotypeId: 3 } });
+
+        fireEvent.error(screen.getByRole('img', { name: 'Preview of odd.png' }));
+
+        await waitFor(() => assert.equal(screen.queryByRole('img'), null));
+        assert.ok(screen.getByRole('link', { name: 'odd.png' }));
+        h.cleanupFetch();
+    });
+
+    it('decides by extension when the stored content type is missing or generic', () => {
+        assert.equal(isPreviewableImage(file(1, 'FIN.JPG', null)), true);
+        assert.equal(isPreviewableImage(file(1, 'fin.png', 'application/octet-stream')), true);
+        assert.equal(isPreviewableImage(file(1, 'fin.tiff', null)), false);
+        assert.equal(isPreviewableImage(file(1, 'fin.png', 'image/tiff')), false);
+        assert.equal(isPreviewableImage(file(1, 'fin', null)), false);
     });
 });
