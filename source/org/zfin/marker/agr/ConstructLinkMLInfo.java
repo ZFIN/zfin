@@ -15,6 +15,7 @@ import org.alliancegenome.curation_api.model.ingest.dto.associations.CassetteStr
 import org.alliancegenome.curation_api.model.ingest.dto.associations.ConstructCassetteAssociationDTO;
 import org.alliancegenome.curation_api.model.ingest.dto.slotAnnotions.CassetteComponentSlotAnnotationDTO;
 import org.alliancegenome.curation_api.model.ingest.dto.slotAnnotions.NameSlotAnnotationDTO;
+import lombok.extern.log4j.Log4j2;
 import org.apache.commons.collections4.CollectionUtils;
 import org.zfin.construct.ConstructComponent;
 import org.zfin.infrastructure.ActiveData;
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
 import static org.zfin.repository.RepositoryFactory.getConstructRepository;
 import static org.zfin.repository.RepositoryFactory.getInfrastructureRepository;
 
+@Log4j2
 public class ConstructLinkMLInfo extends LinkMLInfo {
 
     public ConstructLinkMLInfo(int number) {
@@ -176,8 +178,9 @@ public class ConstructLinkMLInfo extends LinkMLInfo {
     }
 
     /**
-     * The cassettes of one construct and their associations. Every ZFIN cassette is submitted, also one with
-     * nothing to link (only free text): Alliance requires a cassette symbol, not components.
+     * The cassettes of one construct and their associations. Every ZFIN cassette with a symbol is submitted, also one
+     * with nothing to link (only free text): Alliance requires a cassette symbol, not components. A cassette without
+     * one (only wrapper or punctuation pieces) is left out, with its construct - cassette association.
      */
     static CassetteSet toCassettes(String constructZdbID, List<ConstructComponent> components, String dateCreated,
                                    List<String> referenceCuries) {
@@ -187,6 +190,12 @@ public class ConstructLinkMLInfo extends LinkMLInfo {
         CassetteSet set = new CassetteSet(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         for (ConstructCassettes.Cassette cassette : split) {
             String cassetteId = ConstructCassettes.cassetteId(constructCurie, cassette.number(), single);
+            String symbolText = ConstructCassettes.symbol(cassette);
+            if (symbolText.isEmpty()) {
+                // Alliance requires a cassette symbol; only wrapper or punctuation pieces under this number
+                log.warn("Skipping cassette {} of {}: no symbol", cassette.number(), constructZdbID);
+                continue;
+            }
 
             CassetteDTO dto = new CassetteDTO();
             dto.setPrimaryExternalId(cassetteId);
@@ -195,7 +204,6 @@ public class ConstructLinkMLInfo extends LinkMLInfo {
             dto.setDateCreated(dateCreated);
             dto.setReferenceCuries(referenceCuries);
             NameSlotAnnotationDTO symbol = new NameSlotAnnotationDTO();
-            String symbolText = ConstructCassettes.symbol(cassette);
             symbol.setDisplayText(symbolText);
             symbol.setFormatText(symbolText);
             symbol.setNameTypeName("nomenclature_symbol");

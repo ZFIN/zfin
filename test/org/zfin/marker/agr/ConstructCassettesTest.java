@@ -270,6 +270,92 @@ public class ConstructCassettesTest {
         assertEquals("EGFP", ConstructCassettes.symbol(cassette));
     }
 
+    /**
+     * Text without an id typed "coding sequence of" is checked like other text: the "-" in Tg(-0.8myl7:NLS-DsRedx)
+     * (ZDB-TGCONSTRCT-110222-3) and the 6S of GCaMP6S in Tg(en.sill,hsp70l:GCaMP6S) (ZDB-TGCONSTRCT-191120-3) are
+     * not components (ZFIN-10616 review).
+     */
+    @Test
+    public void textWithoutIdTypedAsCodingSequenceIsOnlyAComponentWhenItIsAWholeName() {
+        String dsRed = "ZDB-TGCONSTRCT-110222-3";
+        List<ConstructComponent> dsRedComponents = List.of(
+            component(dsRed, 1, 1, "text component", "construct wrapper component", "Tg", null),
+            component(dsRed, 1, 2, "controlled vocab component", "construct wrapper component", "(", "ZDB-CV-150506-7"),
+            component(dsRed, 1, 3, "text component", "promoter component", "-", null),
+            component(dsRed, 1, 4, "text component", "promoter component", "0", null),
+            component(dsRed, 1, 5, "controlled vocab component", "promoter component", ".", "ZDB-CV-150506-4"),
+            component(dsRed, 1, 6, "text component", "promoter component", "8", null),
+            component(dsRed, 1, 7, "promoter of", "promoter component", "myl7", "ZDB-GENE-991019-3"),
+            component(dsRed, 1, 8, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(dsRed, 1, 9, "coding sequence of", "coding component", "NLS", "ZDB-EREGION-110816-1"),
+            component(dsRed, 1, 10, "coding sequence of", "coding component", "-", null),
+            component(dsRed, 1, 11, "coding sequence of", "coding component", "DsRedx", "ZDB-EFG-081029-1"),
+            component(dsRed, 1, 12, "controlled vocab component", "construct wrapper component", ")", "ZDB-CV-150506-8"));
+        assertEquals(List.of("myl7", "NLS", "DsRedx"),
+            ConstructCassettes.parts(ConstructCassettes.split(dsRedComponents).get(0)).stream().map(ConstructCassettes.Part::symbol).toList());
+
+        String gcamp = "ZDB-TGCONSTRCT-191120-3";
+        List<ConstructComponent> gcampComponents = List.of(
+            component(gcamp, 1, 1, "text component", "construct wrapper component", "Tg", null),
+            component(gcamp, 1, 2, "controlled vocab component", "construct wrapper component", "(", "ZDB-CV-150506-7"),
+            component(gcamp, 1, 3, "promoter of", "promoter component", "en.sill", "ZDB-ENHANCER-191120-1"),
+            component(gcamp, 1, 4, "controlled vocab component", "promoter component", ",", "ZDB-CV-150506-11"),
+            component(gcamp, 1, 5, "coding sequence of", "promoter component", "hsp70l", "ZDB-GENE-050321-1"),
+            component(gcamp, 1, 6, "text component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(gcamp, 1, 7, "text component", "coding sequence component", "GCaMP", "ZDB-EFG-120320-3"),
+            component(gcamp, 1, 8, "coding sequence of", "promoter component", "6S", null),
+            component(gcamp, 1, 9, "controlled vocab component", "construct wrapper component", ")", "ZDB-CV-150506-8"));
+        ConstructCassettes.Cassette cassette = ConstructCassettes.split(gcampComponents).get(0);
+        assertEquals(List.of("en.sill", "hsp70l", "GCaMP"),
+            ConstructCassettes.parts(cassette).stream().map(ConstructCassettes.Part::symbol).toList());
+        assertEquals(ConstructCassettes.Target.NONE, ConstructCassettes.target(gcampComponents.get(7)));
+    }
+
+    /**
+     * A parenthesis without a partner is dropped, a matched pair kept: Tg(sox10:irf6_R84H,myl7:EGFP))
+     * (ZDB-TGCONSTRCT-130911-4) stores a stray "))"; Tg(hsp70l:zCas9-2A-EGFP,5x(U6:sgRNA)) (ZDB-TGCONSTRCT-180926-2)
+     * has a nested pair, stored joined to U6 and sgRNA (ZFIN-10616 review).
+     */
+    @Test
+    public void unmatchedParenthesesAreNotPartOfSymbols() {
+        String stray = "ZDB-TGCONSTRCT-130911-4";
+        List<ConstructComponent> strayComponents = List.of(
+            component(stray, 1, 1, "text component", "construct wrapper component", "Tg", null),
+            component(stray, 1, 2, "controlled vocab component", "construct wrapper component", "(", "ZDB-CV-150506-7"),
+            component(stray, 1, 3, "promoter of", "promoter component", "sox10", "ZDB-GENE-011207-1"),
+            component(stray, 1, 4, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(stray, 1, 5, "text component", "coding sequence component", "irf6_R84H", null),
+            component(stray, 2, 6, "controlled vocab component", "cassette delimiter", ",", "ZDB-CV-150506-11"),
+            component(stray, 2, 7, "promoter of", "promoter component", "myl7", "ZDB-GENE-991019-3"),
+            component(stray, 2, 8, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(stray, 2, 9, "coding sequence of", "coding sequence component", "EGFP", "ZDB-EFG-070117-1"),
+            component(stray, 2, 10, "text component", "coding sequence component", "))", null));
+        assertEquals(List.of("sox10:irf6_R84H", "myl7:EGFP"),
+            ConstructCassettes.split(strayComponents).stream().map(ConstructCassettes::symbol).toList());
+
+        String nested = "ZDB-TGCONSTRCT-180926-2";
+        List<ConstructComponent> nestedComponents = List.of(
+            component(nested, 1, 1, "text component", "construct wrapper component", "Tg", null),
+            component(nested, 1, 2, "controlled vocab component", "construct wrapper component", "(", "ZDB-CV-150506-7"),
+            component(nested, 1, 3, "promoter of", "promoter component", "hsp70l", "ZDB-GENE-050321-1"),
+            component(nested, 1, 4, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(nested, 1, 5, "coding sequence of", "coding component", "zCas9", "ZDB-EFG-141121-1"),
+            component(nested, 1, 6, "text component", "coding component", "-", null),
+            component(nested, 1, 7, "coding sequence of", "coding component", "2A", "ZDB-EREGION-130520-1"),
+            component(nested, 1, 8, "text component", "coding component", "-", null),
+            component(nested, 1, 9, "coding sequence of", "coding component", "EGFP", "ZDB-EFG-070117-1"),
+            component(nested, 2, 10, "controlled vocab component", "promoter component", ",", "ZDB-CV-150506-11"),
+            component(nested, 2, 11, "text component", "promoter component", "5x(U6", null),
+            component(nested, 2, 12, "controlled vocab component", "promoter component", ":", "ZDB-CV-150506-10"),
+            component(nested, 2, 13, "text component", "coding component", "sgRNA)", null),
+            component(nested, 2, 14, "controlled vocab component", "construct wrapper component", ")", "ZDB-CV-150506-8"));
+        List<ConstructCassettes.Cassette> cassettes = ConstructCassettes.split(nestedComponents);
+        assertEquals(List.of("hsp70l:zCas9-2A-EGFP", "5x(U6:sgRNA)"), cassettes.stream().map(ConstructCassettes::symbol).toList());
+        List<ConstructCassettes.Part> parts = ConstructCassettes.parts(cassettes.get(1));
+        assertEquals(List.of("U6", "sgRNA"), parts.stream().map(ConstructCassettes.Part::symbol).toList());
+        assertEquals(List.of("is_regulated_by", "expresses"), parts.stream().map(ConstructCassettes.Part::relation).toList());
+    }
+
     @Test
     public void relationsAndTargets() {
         // ZDB-TGCONSTRCT-141113-2: the type with a trailing space maps like the others

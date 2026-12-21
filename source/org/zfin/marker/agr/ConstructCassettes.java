@@ -139,7 +139,48 @@ final class ConstructCassettes {
             }
             symbol.append(value);
         }
-        return symbol.toString().trim().replaceAll("^[:,]+|[:,]+$", "").trim();
+        return withoutLooseEnds(symbol.toString());
+    }
+
+    /**
+     * Without a ":" or "," at either end and without a "(" or ")" at either end that has no partner: a construct
+     * name can carry a stray parenthesis (Tg(sox10:irf6_R84H,myl7:EGFP)) has two at the end), while a matched pair
+     * belongs to the name (5x(U6:sgRNA) in Tg(hsp70l:zCas9-2A-EGFP,5x(U6:sgRNA))).
+     */
+    static String withoutLooseEnds(String text) {
+        String s = text.trim();
+        while (true) {
+            String trimmed = s.replaceAll("^[:,]+|[:,]+$", "").trim();
+            if (trimmed.endsWith(")") && count(trimmed, ')') > count(trimmed, '(')) {
+                trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
+            } else if (trimmed.startsWith("(") && count(trimmed, '(') > count(trimmed, ')')) {
+                trimmed = trimmed.substring(1).trim();
+            }
+            if (trimmed.equals(s)) {
+                return s;
+            }
+            s = trimmed;
+        }
+    }
+
+    /**
+     * A free-text component's name from its stored text. Older constructs store a parenthesis joined to the name
+     * next to it: 5x(U6 and sgRNA) in Tg(hsp70l:zCas9-2A-EGFP,5x(U6:sgRNA)) are U6 and sgRNA. Text before an
+     * unmatched "(" (a copy number) and after an unmatched ")" is not part of the name.
+     */
+    static String componentName(String text) {
+        String s = text;
+        if (count(s, '(') > count(s, ')')) {
+            s = s.substring(s.lastIndexOf('(') + 1);
+        }
+        if (count(s, ')') > count(s, '(')) {
+            s = s.substring(0, s.indexOf(')'));
+        }
+        return withoutLooseEnds(s);
+    }
+
+    private static long count(String s, char c) {
+        return s.chars().filter(ch -> ch == c).count();
     }
 
     /**
@@ -208,6 +249,12 @@ final class ConstructCassettes {
                 continue;
             }
             String symbol = c.getComponentValue();
+            if (c.getComponentZdbID() == null) {
+                symbol = componentName(symbol);
+                if (symbol.isEmpty()) {
+                    continue;
+                }
+            }
             if (target == Target.COMPONENT) {
                 StringBuilder prefixes = new StringBuilder();
                 for (int p = prefixStart(components, i); p < i; p++) {
@@ -263,7 +310,8 @@ final class ConstructCassettes {
         }
         String id = component.getComponentZdbID();
         if (id == null) {
-            return Target.COMPONENT;
+            // text without an id: parts() decides whether it is a whole name ("-" or the 6S of GCaMP6S is not)
+            return Target.NONE;
         }
         if (id.startsWith("ZDB-GENE") || id.contains("RNAG")) {
             return Target.GENOMIC_ENTITY;
