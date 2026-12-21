@@ -115,42 +115,36 @@ update tmp_gene
 
 
 
--- §C. UCSC: tmp_ucsc + tmp_ucsc_all + INSERT 'UCSCStartEndLoader' rows. ------
-CREATE temp TABLE tmp_ucsc AS
-  SELECT dblink_linked_recid          AS geneId,
-    chrom1,
-    accnum1,
-    'UCSCStartEndLoader' :: text AS source,
-    fdb_db_pk_id
-  FROM   db_link,
-    tmp_gene,
-    foreign_db,
-    foreign_db_contains
-  WHERE  dblink_fdbcont_zdb_id = fdbcont_zdb_id
-         AND dblink_acc_num = accnum1
-         AND fdb_db_pk_id = fdbcont_fdb_db_id
-         AND start IS NOT NULL
-         AND endval IS NOT NULL;
-
-create temp table tmp_ucsc_all as
-select count(*) as counter, geneId, chrom1, source, source as subsource, dblink_acc_num
-  from db_link, tmp_ucsc
- where geneId = dblink_linked_Recid
- and dblink_Acc_num like 'NM%'
- and exists (select 'x' from foreign_db_contains, foreign_db
-     	    	    	where fdbcont_fdb_db_id = fdb_db_pk_id
-			and fdb_db_name = 'RefSeq')
-group by geneId, chrom1, source, dblink_acc_num;
-
-
-insert into sequence_feature_chromosome_location_generated (sfclg_data_Zdb_id, 
-       	    			       sfclg_chromosome,
-				       sfclg_acc_num,
-				       sfclg_location_source,
-				       sfclg_location_Subsource
-				   )
-select distinct geneId, chrom1, dblink_acc_num, source, subsource
-  from tmp_ucsc_all;
+-- §C. UCSC: one 'UCSCStartEndLoader' row per gene at its GRCz12tu NCBI location.
+-- ZFIN-9812: the UCSC link goes to UCSC's GRCz12tu assembly hub (GenArk,
+-- GCF_049306965.1) by position, see GenomeLocation.getUrl(). Linking by RefSeq
+-- accession stops on a "select a position" page there, because an NM accession
+-- matches three RefSeq tracks of the hub. Positions never 404, so there is no
+-- allowlist prune any more.
+-- The NCBILoader rows come from the NCBI gene load; this script does not touch
+-- them (see §A). Their sfclg_acc_num is the NCBI Gene ID.
+insert into sequence_feature_chromosome_location_generated (sfclg_data_zdb_id,
+                                                            sfclg_chromosome,
+                                                            sfclg_start,
+                                                            sfclg_end,
+                                                            sfclg_acc_num,
+                                                            sfclg_location_source,
+                                                            sfclg_location_subsource,
+                                                            sfclg_assembly)
+select distinct sfclg_data_zdb_id,
+       sfclg_chromosome,
+       sfclg_start,
+       sfclg_end,
+       sfclg_acc_num,
+       'UCSCStartEndLoader',
+       'UCSCStartEndLoader',
+       sfclg_assembly
+  from sequence_feature_chromosome_location_generated
+ where sfclg_location_source = 'NCBILoader'
+   and sfclg_assembly = 'GRCz12tu'
+   and sfclg_start is not null
+   and sfclg_end is not null
+on conflict do nothing;
 
 
 
