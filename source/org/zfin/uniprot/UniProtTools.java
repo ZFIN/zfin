@@ -102,4 +102,27 @@ public class UniProtTools {
 
     public static boolean isNonLoadPublication(String pubID) {return !isLoadPublication(pubID);}
 
+
+    /**
+     * Resolve a numeric setting that can come from a system property (e.g. a Jenkins job parameter forwarded with -D),
+     * an environment variable, or a built-in default, in that order. A null, empty or whitespace-only value counts as
+     * unset, so a blank higher-precedence source never overrides a lower one.
+     *
+     * @throws IllegalArgumentException if the chosen value is not a whole number
+     */
+    public static long resolveNumericSetting(String name, String property, String env, long fallback) {
+        String value = property;
+        if (value == null || value.isBlank()) {
+            value = env;
+        }
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(name + " must be a whole number, got: " + value);
+        }
+    }
+
 }

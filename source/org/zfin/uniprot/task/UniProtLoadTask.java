@@ -36,6 +36,8 @@ import static org.zfin.util.FileUtil.writeToFileOrZip;
 @Setter
 public class UniProtLoadTask extends AbstractScriptWrapper {
     private static final String UNIPROT_LOAD_OUTPUT_FILENAME_TEMPLATE = "/tmp/uniprot_load_%s.%s";
+    static final String MIN_ENTRIES_NAME = "UNIPROT_MIN_ENTRIES";
+    static final long DEFAULT_MIN_ENTRIES = 50_000;
     private String inputFileName;
     private final String outputReportName;
     private final boolean commitChanges;
@@ -112,17 +114,30 @@ public class UniProtLoadTask extends AbstractScriptWrapper {
 
         try (BufferedReader inputFileReader = new BufferedReader(new java.io.FileReader(inputFileName))) {
             Map<String, RichSequenceAdapter> entries = readUniProtEntries(inputFileReader);
+            checkMinimumEntries(entries.size(), minimumEntries());
             Set<UniProtLoadAction> actions = executePipeline(entries);
             loadChangesIfNotDryRun(actions);
-            List<UniProtLoadSummaryItemDTO> summary = calculateSummary(actions);
+            List<UniProtLoadSummaryItemDTO> summary = calculateSummary(actions, context);
             writeOutputReportFile(actions, summary, entries);
         }
     }
 
-    private List<UniProtLoadSummaryItemDTO> calculateSummary(Set<UniProtLoadAction> actions) {
-        int preExistingUniprotLinksCount = context.getUniprotDbLinks().size();
-        int newUniprotLinksCount = actions.stream().filter(a -> a.getType().equals(UniProtLoadAction.Type.LOAD)).toList().size();
-        int deletedUniprotLinksCount = actions.stream().filter(a -> a.getType().equals(UniProtLoadAction.Type.DELETE)).toList().size();
+    /**
+     * Counts db_link rows, so "before" is the number of rows (not distinct accessions) and "after" only counts the
+     * actions that add or remove a row: new links (MATCH_BY_REFSEQ) and deletes of the link itself. ADD_ATTRIBUTION and
+     * REMOVE_ATTRIBUTION change attributions only, and a DELETE downgraded to a WARNING removes nothing.
+     */
+    public static List<UniProtLoadSummaryItemDTO> calculateSummary(Set<UniProtLoadAction> actions, UniProtLoadContext context) {
+        int preExistingUniprotLinksCount = context.getUniprotDbLinks().values().stream().mapToInt(List::size).sum();
+        int newUniprotLinksCount = (int) actions.stream()
+                .filter(a -> UniProtLoadAction.Type.LOAD.equals(a.getType()))
+                .filter(a -> UniProtLoadAction.SubType.MATCH_BY_REFSEQ.equals(a.getSubType()))
+                .count();
+        int deletedUniprotLinksCount = (int) actions.stream()
+                .filter(a -> UniProtLoadAction.Type.DELETE.equals(a.getType()))
+                .filter(a -> UniProtLoadAction.SubType.LOST_UNIPROT.equals(a.getSubType())
+                        || UniProtLoadAction.SubType.NON_CURRENT_UNIPROT.equals(a.getSubType()))
+                .count();
         int netIncrease = newUniprotLinksCount - deletedUniprotLinksCount;
         int postExistingUniprotLinks = preExistingUniprotLinksCount + netIncrease;
         UniProtLoadSummaryItemDTO row1 = new UniProtLoadSummaryItemDTO("db_link records", Long.valueOf(preExistingUniprotLinksCount), Long.valueOf(postExistingUniprotLinks));
@@ -133,6 +148,23 @@ public class UniProtLoadTask extends AbstractScriptWrapper {
         int postGenesWithDBLinksCount = preGenesWithDBLinksCount - genesLosingAllUniprotAccessions + genesGainFirstUniprotAccession;
         UniProtLoadSummaryItemDTO row2 = new UniProtLoadSummaryItemDTO("genes with uniprot links (see INFO for details)", Long.valueOf(preGenesWithDBLinksCount), Long.valueOf(postGenesWithDBLinksCount));
         return List.of(row1, row2);
+    }
+
+    /** The sanity floor on the number of parsed entries: system property, then environment variable, then the default. */
+    public static long minimumEntries() {
+        return UniProtTools.resolveNumericSetting(MIN_ENTRIES_NAME, System.getProperty(MIN_ENTRIES_NAME), System.getenv(MIN_ENTRIES_NAME), DEFAULT_MIN_ENTRIES);
+    }
+
+    /**
+     * ZFIN-10580: links to accessions missing from the file are deleted, so a truncated or wrong file would delete
+     * links wholesale. Stop before any action is created if the file parsed to implausibly few entries.
+     */
+    public static void checkMinimumEntries(int entryCount, long minimum) {
+        if (entryCount < minimum) {
+            throw new IllegalStateException("The UniProt file parsed to " + entryCount + " entries, fewer than the minimum of " + minimum
+                    + ". Not running the load: a truncated or wrong file would delete links. Check the input file, or set "
+                    + MIN_ENTRIES_NAME + " to lower the minimum.");
+        }
     }
 
     private void loadChangesIfNotDryRun(Set<UniProtLoadAction> actions) {
