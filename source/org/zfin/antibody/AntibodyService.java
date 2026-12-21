@@ -121,6 +121,24 @@ public class AntibodyService {
         return ids.isEmpty() ? null : ids.get(0);
     }
 
+    /**
+     * The publication a renamed antibody's name change is attributed to (ZFIN-10333). A rename is recorded as an
+     * alias attributed to this publication, so it must name a publication in ZFIN.
+     *
+     * @return the publication's ZDB ID, trimmed
+     * @throws IllegalArgumentException if the ID is blank or names no publication
+     */
+    public static String validateNameChangePublication(String publicationID) {
+        if (StringUtils.isBlank(publicationID)) {
+            throw new IllegalArgumentException("A publication ZDB ID is required for name changes");
+        }
+        String id = publicationID.trim();
+        if (getPublicationRepository().getPublication(id) == null) {
+            throw new IllegalArgumentException("No publication with ID " + id);
+        }
+        return id;
+    }
+
     public static void setABRegistryID(Antibody antibody, String newRegistryID) {
         newRegistryID = normalizeAndValidateRegistryID(newRegistryID);
         if (getMarkerRepository().getABRegID(antibody.getZdbID()) != null) {

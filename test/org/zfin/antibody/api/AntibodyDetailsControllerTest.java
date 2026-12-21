@@ -7,11 +7,17 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.zfin.AbstractDatabaseTest;
+import org.zfin.antibody.Antibody;
 import org.zfin.antibody.AntibodyAntigenGeneService;
+import org.zfin.antibody.AntibodyService;
+import org.zfin.antibody.repository.AntibodyRepository;
+import org.zfin.framework.HibernateUtil;
 import org.zfin.framework.ZfinConfiguration;
+import org.zfin.framework.presentation.InvalidWebRequestException;
 import org.zfin.infrastructure.PublicationAttribution;
 
 import org.zfin.marker.MarkerRelationship;
+import org.zfin.marker.presentation.AntibodyDetailsController;
 import org.zfin.marker.presentation.MarkerRelationshipPresentation;
 
 import java.util.List;
@@ -28,6 +34,56 @@ public class AntibodyDetailsControllerTest extends AbstractDatabaseTest {
 
     @Autowired
     private AntibodyAntigenGeneService service;
+
+    @Autowired
+    private AntibodyDetailsController detailsController;
+
+    @Autowired
+    private AntibodyRepository antibodyRepository;
+
+    // ZFIN-10333: a name change needs a publication in ZFIN
+    @Test
+    public void aNameChangePublicationMustBeGiven() {
+        for (String blank : new String[]{null, "", "   "}) {
+            try {
+                AntibodyService.validateNameChangePublication(blank);
+                fail("expected a rejection for: '" + blank + "'");
+            } catch (IllegalArgumentException e) {
+                assertEquals("A publication ZDB ID is required for name changes", e.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void aNameChangePublicationMustExist() {
+        try {
+            AntibodyService.validateNameChangePublication("ZDB-PUB-990101-99");
+            fail("expected a rejection for a publication that does not exist");
+        } catch (IllegalArgumentException e) {
+            assertEquals("No publication with ID ZDB-PUB-990101-99", e.getMessage());
+        }
+        assertEquals("ZDB-PUB-110609-15", AntibodyService.validateNameChangePublication(" ZDB-PUB-110609-15 "));
+    }
+
+    @Test
+    public void renamingWithoutAPublicationIsAValidationErrorAndChangesNothing() {
+        // zn-5
+        String zdbID = "ZDB-ATB-081002-19";
+        String name = antibodyRepository.getAntibodyByID(zdbID).getName();
+        Antibody formData = new Antibody();
+        formData.setName(name + "-renamed");
+        // the controller opens its own transaction; it rejects the rename before writing anything
+        HibernateUtil.rollbackTransaction();
+        try {
+            detailsController.updateAntibodyDetails(zdbID, formData, null);
+            fail("expected a validation error for a rename without a publication");
+        } catch (InvalidWebRequestException e) {
+            assertEquals("publicationID", e.getErrors().getFieldError().getField());
+            assertEquals("A publication ZDB ID is required for name changes", e.getErrors().getFieldError().getDefaultMessage());
+        }
+        HibernateUtil.currentSession().clear();
+        assertEquals(name, antibodyRepository.getAntibodyByID(zdbID).getName());
+    }
 
     @Test
     public void getAntigenGenes() {
