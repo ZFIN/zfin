@@ -5,6 +5,22 @@
 -- tables in place (see UiIndexer.applyInPlace), matching on these natural keys. They
 -- must be unique. There are no duplicates in the current data (the dedups below are
 -- no-ops; they keep the lowest id / one row if any appear), so no page changes.
+-- The association rows of a duplicate display row go first: both association tables
+-- have a foreign key to tpd_id without a cascade.
+
+DELETE FROM ui.phenotype_warehouse_association
+WHERE pwa_phenotype_id IN (
+    SELECT tpd_id FROM (
+        SELECT tpd_id, row_number() OVER (PARTITION BY tpd_term_zdb_id, tpd_fish_zdb_id ORDER BY tpd_id) rn
+        FROM ui.term_phenotype_display) d
+    WHERE d.rn > 1);
+
+DELETE FROM ui.phenotype_zfin_association
+WHERE pza_phenotype_id IN (
+    SELECT tpd_id FROM (
+        SELECT tpd_id, row_number() OVER (PARTITION BY tpd_term_zdb_id, tpd_fish_zdb_id ORDER BY tpd_id) rn
+        FROM ui.term_phenotype_display) d
+    WHERE d.rn > 1);
 
 DELETE FROM ui.term_phenotype_display
 WHERE tpd_id IN (

@@ -41,7 +41,7 @@ public abstract class UiIndexer<Entity> extends Thread {
         }
     }
 
-    private String getLogPrefix() {
+    protected String getLogPrefix() {
         return "[" + indexerConfig.getTypeName() + "]";
     }
 
@@ -59,7 +59,7 @@ public abstract class UiIndexer<Entity> extends Thread {
             indexerInfo.setCount(numberOfRecords);
             logIndexerInfo(infoDAO, false);
             helper.addQuickReport(getLogPrefix() + " 0. End");
-        } catch (EmptyResultException e) {
+        } catch (RunFailedException e) {
             // ZFIN-10368: not swallowed like the other failures; main() fails the run after the other indexers have run
             log.error(e.getMessage());
             throw e;
@@ -86,7 +86,7 @@ public abstract class UiIndexer<Entity> extends Thread {
             // so stop before anything is touched.
             requireNotEmpty(output);
             logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), true);
-            applyInPlace(output);
+            applyOrRollBack(getLogPrefix(), inPlaceTableNames(), () -> applyInPlace(output), UiIndexer::rollBackCurrentTransaction);
             logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), false);
             return output.size();
         }
@@ -121,10 +121,53 @@ public abstract class UiIndexer<Entity> extends Thread {
         }
     }
 
+    /**
+     * ZFIN-10368: run an in-place apply; if it throws (a statement failed, now also a violation of one of the unique
+     * indexes), roll the transaction back, so the indexers after this one do not reuse an aborted transaction, and
+     * fail the run (ApplyFailedException is not swallowed by runIndex, see runIndexers).
+     */
+    static void applyOrRollBack(String logPrefix, String tables, Runnable apply, Runnable rollback) {
+        try {
+            apply.run();
+        } catch (RuntimeException e) {
+            try {
+                rollback.run();
+            } catch (RuntimeException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+            }
+            throw new ApplyFailedException(logPrefix + " applying the result to " + tables
+                + " failed and was rolled back, the tables are unchanged: " + e.getMessage(), e);
+        }
+    }
+
+    private static void rollBackCurrentTransaction() {
+        if (HibernateUtil.currentSession().getTransaction().isActive()) {
+            HibernateUtil.rollbackTransaction();
+        }
+    }
+
+    /** A failure that makes the run fail (see main) instead of being logged and swallowed. */
+    public static class RunFailedException extends RuntimeException {
+        public RunFailedException(String message) {
+            super(message);
+        }
+
+        public RunFailedException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
     /** Thrown when an in-place indexer's result is empty; makes the run fail (see main). */
-    public static class EmptyResultException extends RuntimeException {
+    public static class EmptyResultException extends RunFailedException {
         public EmptyResultException(String message) {
             super(message);
+        }
+    }
+
+    /** Thrown when applying an in-place indexer's result failed; the transaction was rolled back. */
+    public static class ApplyFailedException extends RunFailedException {
+        public ApplyFailedException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
@@ -279,9 +322,9 @@ public abstract class UiIndexer<Entity> extends Thread {
     /**
      * Run the indexers named in argumentSet (all of them when it is empty), in order.
      *
-     * <p>ZFIN-10368: an indexer that refuses an empty result does not stop the others; the run ends by throwing, so
-     * the Gradle task (createUIIndex, runPhenotypeIndexer), and with it the Jenkins job and regenPhenotypeMart.sh,
-     * fails instead of reporting success. Other failures are logged and swallowed as before.
+     * <p>ZFIN-10368: an indexer that refuses an empty result or whose in-place apply failed does not stop the others;
+     * the run ends by throwing, so the Gradle task (createUIIndex, runPhenotypeIndexer), and with it the Jenkins job
+     * and regenPhenotypeMart.sh, fails instead of reporting success. Other failures are logged and swallowed as before.
      */
     static void runIndexers(Map<String, UiIndexer<?>> indexers, List<String> argumentSet) {
         IndexerRunDAO indexerRunDAO = new IndexerRunDAO();
@@ -298,7 +341,7 @@ public abstract class UiIndexer<Entity> extends Thread {
                     uiIndexer.indexerRun = indexerRun;
                     try {
                         uiIndexer.runIndex();
-                    } catch (EmptyResultException e) {
+                    } catch (RunFailedException e) {
                         refused.add(e.getMessage());
                     }
                 }
@@ -309,7 +352,7 @@ public abstract class UiIndexer<Entity> extends Thread {
         logRunIndexer(indexerRun, indexerRunDAO, false);
 
         if (!refused.isEmpty()) {
-            throw new EmptyResultException("UI indexing failed: " + String.join("; ", refused));
+            throw new RunFailedException("UI indexing failed: " + String.join("; ", refused));
         }
         log.info("Finished UI Indexing");
     }
@@ -323,7 +366,13 @@ public abstract class UiIndexer<Entity> extends Thread {
         }
         HibernateUtil.createTransaction();
         indexerRunDAO.entityManager = HibernateUtil.currentSession();
-        indexerRunDAO.persist(indexerRun);
+        if (isStart) {
+            indexerRunDAO.persist(indexerRun);
+        } else {
+            // merge, not persist: when an indexer's apply was rolled back, the session has been cleared and the run,
+            // saved when the run started, is detached (ZFIN-10368)
+            HibernateUtil.currentSession().merge(indexerRun);
+        }
         HibernateUtil.flushAndCommitCurrentSession();
     }
 

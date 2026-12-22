@@ -10,6 +10,12 @@
 -- removed display row go with it. The association table has no id: one row of each
 -- duplicate group is kept (all columns but created_at are the key).
 
+-- cpd_has_chebi_in_phenotype is part of the key and the indexer always sets it (true or false), so it is NOT NULL:
+-- a NULL row and a false row would be two keys for the unique index below but one for the indexer's match.
+-- (A NULL becomes false before the duplicates are looked for.)
+UPDATE ui.chebi_phenotype_display SET cpd_has_chebi_in_phenotype = false WHERE cpd_has_chebi_in_phenotype IS NULL;
+ALTER TABLE ui.chebi_phenotype_display ALTER COLUMN cpd_has_chebi_in_phenotype SET NOT NULL;
+
 DELETE FROM ui.chebi_phenotype_warehouse_association
 WHERE cpwa_phenotype_id IN (
     SELECT cpd_id FROM (

@@ -19,6 +19,7 @@ import org.zfin.ontology.OmimPhenotypeDisplay;
 import org.zfin.repository.PaginationResultFactory;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -201,7 +202,7 @@ public class HibernateDiseasePageRepository implements DiseasePageRepository {
         // managed entity made Hibernate rewrite ui.chebi_phenotype_warehouse_association at commit.
         List<ChebiPhenotypeDisplay> displayed = result.getPopulatedResults().stream().map(chebiPhenotypeDisplay -> {
             var psws = chebiPhenotypeDisplay.getPhenotypeStatements();
-            psws = firstInEachGrouping(psws, PhenotypeStatementWarehouse::getDisplayName);
+            psws = firstInEachGrouping(sortedForDisplay(psws), PhenotypeStatementWarehouse::getDisplayName);
             if (StringUtils.isNotEmpty(filterPhenotype)) {
                 psws = psws.stream().filter(p -> containsIgnoreCase(p.getDisplayName(), filterPhenotype)).toList();
             }
@@ -209,6 +210,19 @@ public class HibernateDiseasePageRepository implements DiseasePageRepository {
         }).collect(Collectors.toList());
         result = new PaginationResult<>(result.getTotalCount(), result.getStart(), displayed);
         return result;
+    }
+
+    /**
+     * The statements of a display row in a fixed order: short name (the order ChebiPhenotypeIndexer wrote them in), then
+     * id. The association has no @OrderBy, so they come back in the order of the table's pages, which the in-place
+     * indexer (ZFIN-10368) does not keep the way the old delete-and-save did; the first statement per display name is
+     * picked from this list.
+     */
+    static List<PhenotypeStatementWarehouse> sortedForDisplay(List<PhenotypeStatementWarehouse> statements) {
+        return statements.stream()
+            .sorted(Comparator.comparing(PhenotypeStatementWarehouse::getShortName, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER))
+                .thenComparingLong(PhenotypeStatementWarehouse::getId))
+            .toList();
     }
 
     // empty out fast search tables (starting with ui.)

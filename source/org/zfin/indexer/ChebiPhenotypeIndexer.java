@@ -186,10 +186,32 @@ public class ChebiPhenotypeIndexer extends UiIndexer<ChebiPhenotypeDisplay> {
         return !"false".equals(System.getProperty("zfin.uiIndexer.inPlace"));
     }
 
-    // NULL-equal match that can still use a hash join (IS NOT DISTINCT FROM cannot).
+    // NULL-equal match that can still use a hash join (IS NOT DISTINCT FROM cannot). has_chebi is compared as it is:
+    // cpd_has_chebi_in_phenotype is NOT NULL since migration 1189/0080, and a coalesce here would match a NULL row
+    // and a false row for the same key together, which the unique index treats as two keys.
     private static final String KEY_MATCH =
         " coalesce(d.term, '') = coalesce(t.cpd_term_zdb_id, '') and coalesce(d.fish, '') = coalesce(t.cpd_fish_zdb_id, '') "
-        + "and coalesce(d.exp, '') = coalesce(t.cpd_exp_zdb_id, '') and coalesce(d.has_chebi, false) = coalesce(t.cpd_has_chebi_in_phenotype, false) ";
+        + "and coalesce(d.exp, '') = coalesce(t.cpd_exp_zdb_id, '') and d.has_chebi = t.cpd_has_chebi_in_phenotype ";
+
+    /**
+     * The result is the union of two queries (has_chebi false and has_chebi true), and the apply deletes the rows of a
+     * half that is missing from it. Both halves must have rows, not only the result as a whole.
+     */
+    @Override
+    protected void requireNotEmpty(List<ChebiPhenotypeDisplay> desired) {
+        super.requireNotEmpty(desired);
+        requireBothSources(getLogPrefix(), inPlaceTableNames(),
+            desired.stream().filter(d -> Boolean.TRUE.equals(d.getHasChebiInPhenotype())).count(),
+            desired.stream().filter(d -> Boolean.FALSE.equals(d.getHasChebiInPhenotype())).count());
+    }
+
+    static void requireBothSources(String logPrefix, String tables, long withChebiInPhenotype, long withoutChebiInPhenotype) {
+        if (withChebiInPhenotype == 0 || withoutChebiInPhenotype == 0) {
+            throw new EmptyResultException(logPrefix + " the result for " + tables + " has no rows with has_chebi_in_phenotype = "
+                + (withChebiInPhenotype == 0 ? "true (getAllPhenotypeWithChebiInEQE)" : "false (getAllChebiPhenotype)")
+                + "; refusing to apply it, the tables are unchanged");
+        }
+    }
 
     @Override
     protected void applyInPlace(List<ChebiPhenotypeDisplay> desired) {
