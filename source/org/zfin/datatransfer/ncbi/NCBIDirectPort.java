@@ -132,6 +132,11 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
 
     // used in eg. getMetricsOfDbLinksToDelete
     private Map<String, String> toDelete;
+
+    // ZFIN-10368: db_links that the Java used to delete before it read the database for the mapping (the legacy Vega
+    // links, and the links an Ensembl supplement publication attributes). They are on the delete list now and still in
+    // the database until loadNCBIgeneAccs.sql runs, so the queries that must not see them skip these ids.
+    private final Set<String> linksDeletedByLoadSql = new HashSet<>();
     private Long ctToDelete;
 
 
@@ -341,7 +346,8 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         getMetricsOfDbLinksToDelete();
         printTimingInformation(90);
 
-        // ZFIN-10368: only reports what the run replaces; the supplement links are on the delete list already.
+        // ZFIN-10368: only reports what the run replaces; every supplement link is on the delete list already
+        // (prepareNCBIgeneLoad.sql), apart from the ones expression_experiment2 uses.
         writeEnsemblMatchesReplacedByRunReport();
 
         readZfinGeneInfoFile();
@@ -575,8 +581,9 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
      * peptide or RefSeq DNA, written to removed_ensembl.csv.
      *
      * <p>ZFIN-10368: this used to delete them (and their reference_protein rows) so the SQL could insert them again.
-     * They are attributed to load-managed publications, so they are on the delete list already; loadNCBIgeneAccs.sql
-     * keeps the ones the run finds again and deletes the rest. The file name stays for the report and the archive.
+     * They are on the delete list (prepareNCBIgeneLoad.sql adds every link a supplement publication attributes, except
+     * the ones expression_experiment2 uses); loadNCBIgeneAccs.sql keeps the ones the run finds again and deletes the
+     * rest. The file name stays for the report and the archive. Their ids go to linksDeletedByLoadSql.
      */
     private void writeEnsemblMatchesReplacedByRunReport() {
         List<String> contIDs = List.of(
@@ -608,6 +615,10 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         selectQuery.setParameter(1, contIDs);
         selectQuery.setParameter(2, NCBI_SUPPLEMENT_PUBS);
         List<Tuple> results = selectQuery.getResultList();
+        results.stream()
+                .map(t -> t.get("dblink_zdb_id", String.class))
+                .filter(id -> toDelete != null && toDelete.containsKey(id))
+                .forEach(linksDeletedByLoadSql::add);
         System.out.println("Found " + results.size() + " Ensembl matched db links that this run replaces (kept or deleted by the load SQL)");
         try {
             Files.writeString(workingDir.toPath().resolve("removed_ensembl.csv"),
@@ -1495,13 +1506,23 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         print(LOG, "ctGenesZFINwithAccSupportingMoreThan1 = " + ctGenesZFINwithAccSupportingMoreThan1 + "\n\n");
     }
 
+    /**
+     * True for a link the Java used to delete before it looked at the database for the mapping: a legacy Vega link
+     * or one an Ensembl supplement publication attributes (ZFIN-10368: they are deleted by the load SQL now, so they
+     * are still in the table). The links that prepareNCBIgeneLoad.sql puts on the delete list for being attributed to
+     * the load publications were always still there at this point, and stay visible.
+     */
+    private boolean deletedByLoadSqlNotByJava(String dblinkId) {
+        return linksDeletedByLoadSql.contains(dblinkId) || legacyVegaAccessionByDblinkId.containsKey(dblinkId);
+    }
+
     private void initializeSequenceLengthHash() {
         // Perl globals: %sequenceLength, $fdcontGenBankRNA, $fdcontGenPept, $fdcontGenBankDNA
         // In Perl: %sequenceLength = ();
         sequenceLength = new HashMap<>();
 
         String sqlGenBankAccessionLength = """
-            select dblink_acc_num, dblink_length
+            select dblink_acc_num, dblink_length, dblink_zdb_id
             from db_link
             where dblink_length is not null
               and (dblink_linked_recid like 'ZDB-GENE%' or dblink_linked_recid like '%RNAG%')
@@ -1520,6 +1541,7 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
             String genBankAcc = row.get(0, String.class);
             Integer seqLength = row.get(1, Integer.class); // dblink_length is likely an integer
 
+            if (deletedByLoadSqlNotByJava(row.get(2, String.class))) continue;
             if (genBankAcc != null && seqLength != null) {
                 ctGenBankSeqLengthAtZFIN++;
                 sequenceLength.put(genBankAcc, seqLength); //
@@ -3177,7 +3199,7 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
         Map<String, List<String>> genPeptWithMultipleZDBgene = new HashMap<>(); // Acc -> List<GeneZDBID>
 
         String sqlAllGenPeptWithGeneZFIN = String.format("""
-            select dblink_acc_num, dblink_linked_recid
+            select dblink_acc_num, dblink_linked_recid, dblink_zdb_id
             from db_link
             where dblink_fdbcont_zdb_id = '%s'
               and (dblink_linked_recid like 'ZDB-GENE%%' or dblink_linked_recid like '%%RNAG%%')
@@ -3190,6 +3212,7 @@ public class NCBIDirectPort extends AbstractScriptWrapper {
             String genPeptAcc = row.get(0, String.class);
             String geneZdbId = row.get(1, String.class);
 
+            if (deletedByLoadSqlNotByJava(row.get(2, String.class))) continue;
             if (genPeptWithMultipleZDBgene.containsKey(genPeptAcc) ||
                 (allGenPeptWithGeneZFIN.containsKey(genPeptAcc) && !allGenPeptWithGeneZFIN.get(genPeptAcc).equals(geneZdbId))) {
 

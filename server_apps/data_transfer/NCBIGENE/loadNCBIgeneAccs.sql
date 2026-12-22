@@ -256,7 +256,8 @@ WHERE
 -- In other words, it adds the conflicting records from the ncbi_gene_load table and the db_link table as separate rows
 -- The columns will be: gene_id,ncbi_id,dblink_zdb_id,load_pub,existing
 CREATE temp TABLE many_to_many_conflicts AS
-SELECT mapped_zdb_gene_id as gene_id, ncbi_accession as ncbi_id, zdb_id as dblink_zdb_id, load_pub_zdb_id as load_pub, FALSE as existing, 'to load' as source FROM tmp_conflicts
+-- (a link to load has no id yet: it is allocated only for the links that are really new, so the report says 'new')
+SELECT mapped_zdb_gene_id as gene_id, ncbi_accession as ncbi_id, coalesce(zdb_id, 'new') as dblink_zdb_id, load_pub_zdb_id as load_pub, FALSE as existing, 'to load' as source FROM tmp_conflicts
 UNION
 SELECT dblink_linked_recid, dblink_acc_num, dblink_zdb_id, '' as pub, TRUE as existing, 'manual curation' as source FROM tmp_conflicts;
 
@@ -281,15 +282,35 @@ DELETE FROM ncbi_gene_load WHERE fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
 -- (toLoad.unl has an empty third column; it is not an id)
 update ncbi_gene_load set zdb_id = null where zdb_id = '';
 
-create temp table ncbi_gene_delete_all as select delete_dblink_zdb_id from ncbi_gene_delete;
+-- db_link_trigger (BEFORE INSERT OR UPDATE) sets dblink_fdbcont_zdb_id and dblink_length from get_genbank_dblink_length_type,
+-- which also does RAISE NOTICE 'fdbcontsecond: %' for every GenBank accession: that is one NOTICE per kept link here and
+-- one more per updated row, tens of thousands of lines in loadLog2.txt, so the notices are off while it is called.
+select current_setting('client_min_messages') as saved_min_messages \gset
+set local client_min_messages = warning;
 
-create temp table ncbi_gene_matched as
-select g.delete_dblink_zdb_id as dblink_zdb_id, l.load_pub_zdb_id, l.sequence_length
+create temp table ncbi_gene_matched_all as
+select g.delete_dblink_zdb_id as dblink_zdb_id, l.load_pub_zdb_id, l.sequence_length,
+       d.dblink_fdbcont_zdb_id as stored_fdbcont_zdb_id,
+       f.vdblinkfdbcontzdbidout as trigger_fdbcont_zdb_id,
+       f.vdblinklengthout as trigger_length
   from ncbi_gene_delete g
   join db_link d on d.dblink_zdb_id = g.delete_dblink_zdb_id
   join ncbi_gene_load l on l.mapped_zdb_gene_id = d.dblink_linked_recid
                        and l.ncbi_accession = d.dblink_acc_num
-                       and l.fdbcont_zdb_id = d.dblink_fdbcont_zdb_id;
+                       and l.fdbcont_zdb_id = d.dblink_fdbcont_zdb_id
+ cross join lateral get_genbank_dblink_length_type(d.dblink_acc_num, l.sequence_length, d.dblink_fdbcont_zdb_id) f;
+
+set local client_min_messages = :'saved_min_messages';
+
+-- A link whose foreign db the trigger would change (accession_bank knows the accession under another fdbcont, e.g. after
+-- an accession_bank refresh) is not kept: updating it would move it onto the key of a link the gene may already have and
+-- abort this transaction, which the old insert avoided with ON CONFLICT DO NOTHING. It stays on the delete list and its
+-- load row is inserted as before; the trigger puts the new row on the accession_bank fdbcont, and ON CONFLICT DO NOTHING
+-- skips it if the gene already has that link.
+create temp table ncbi_gene_matched as
+select dblink_zdb_id, load_pub_zdb_id, sequence_length, trigger_length
+  from ncbi_gene_matched_all
+ where trigger_fdbcont_zdb_id is not distinct from stored_fdbcont_zdb_id;
 create unique index ncbi_gene_matched_id on ncbi_gene_matched (dblink_zdb_id);
 
 update ncbi_gene_load l
@@ -308,10 +329,11 @@ delete from ncbi_gene_delete where delete_dblink_zdb_id in (select dblink_zdb_id
 
 
 \echo 'Deleting from reference_protein';
--- (ZFIN-10368: the reference_protein rows of links that are kept are still removed, as before; ncbi_gene_delete_all is the
--- delete list before matching.)
-\copy (select * from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete_all)) to 'referenceProteinDeletes.unl' (delimiter '|');
-delete from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete_all);
+-- (ZFIN-10368: only the links that are really deleted lose their reference_protein row. A kept link keeps its id and its
+-- row; before, the row was lost with the link and Load-Reference-Proteome, the job that runs after this load, drops the
+-- whole table and builds it again from the UniProt reference proteome for the db_links of that moment.)
+\copy (select * from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete)) to 'referenceProteinDeletes.unl' (delimiter '|');
+delete from reference_protein where rp_dblink_zdb_id in (select * from ncbi_gene_delete);
 --!echo 'Delete from zdb_active_data table and cause delete cascades on db_link records'
 delete from zdb_active_data where zactvd_zdb_id in (select * from ncbi_gene_delete);
 
@@ -337,34 +359,31 @@ delete from record_attribution
 
 -- ZFIN-10368: kept links: bring length and attribution up to date (the old path got both from re-creating the row).
 create temp table ncbi_gene_counts as
-select (select count(*) from ncbi_gene_matched) as kept, 0::bigint as length_updated, 0::bigint as attrib_removed, 0::bigint as attrib_added;
+select (select count(*) from ncbi_gene_matched) as kept, (select count(*) from ncbi_gene_matched_all) - (select count(*) from ncbi_gene_matched) as fdbcont_changed, 0::bigint as length_updated, 0::bigint as attrib_removed, 0::bigint as attrib_added;
 
 -- db_link's trigger derives the stored length from accession_bank when it knows the accession, whatever the load says,
--- so a kept link needs an update only when the length the trigger would store differs from the one it has now.
--- (Comparing the load's length instead would rewrite those rows on every run.)
+-- so a kept link needs an update only when the length the trigger would store (worked out above) differs from the one it
+-- has now. (Comparing the load's length instead would rewrite those rows on every run.)
+set local client_min_messages = warning;
 with up as (
   update db_link d
      set dblink_length = m.sequence_length
     from ncbi_gene_matched m
-    cross join lateral get_genbank_dblink_length_type(
-        (select dd.dblink_acc_num from db_link dd where dd.dblink_zdb_id = m.dblink_zdb_id),
-        m.sequence_length,
-        (select dd.dblink_fdbcont_zdb_id from db_link dd where dd.dblink_zdb_id = m.dblink_zdb_id)) f
    where d.dblink_zdb_id = m.dblink_zdb_id
-     and f.vdblinklengthout is distinct from d.dblink_length
+     and m.trigger_length is distinct from d.dblink_length
   returning 1)
 update ncbi_gene_counts set length_updated = (select count(*) from up);
+set local client_min_messages = :'saved_min_messages';
 
--- the load publication that found a kept link may have changed (precedence): keep exactly the current one.
--- Every publication of the NCBI Gene load counts here, not only the load-managed ones: a legacy Vega link that a
--- stronger strategy also found keeps its id but must lose its Vega attribution, as delete-and-recreate did.
--- Curator publications are not in ncbi_load_pub and stay.
+-- A kept link ends with the load publication that found it and no other attribution, as a link that is deleted and
+-- created again does. That includes a curator publication on a link NCBI confirms (the Java adds the curated GenPept
+-- links it found again to the delete list for exactly this) and the Vega and supplement publications of a link a
+-- stronger strategy also found.
 with del as (
   delete from record_attribution ra
    using ncbi_gene_matched m
    where ra.recattrib_data_zdb_id = m.dblink_zdb_id
      and ra.recattrib_source_zdb_id <> m.load_pub_zdb_id
-     and ra.recattrib_source_zdb_id in (select pub_zdb_id from ncbi_load_pub)
   returning 1)
 update ncbi_gene_counts set attrib_removed = (select count(*) from del);
 
@@ -408,12 +427,12 @@ do $$
 declare c record;
 begin
   select * into c from ncbi_gene_counts;
-  raise notice 'ZFIN-10368: NCBI gene load: db_link kept=%, deleted=%, inserted=%, length updated=%, attribution changed (removed=%, added=%)',
+  raise notice 'ZFIN-10368: NCBI gene load: db_link kept=%, deleted=%, inserted=%, length updated=%, attribution changed (removed=%, added=%), not kept because the trigger would change the foreign db=%',
      c.kept,
      (select count(*) from ncbi_gene_delete),
      (select count(*) from ncbi_gene_new),
      c.length_updated,
-     c.attrib_removed, c.attrib_added;
+     c.attrib_removed, c.attrib_added, c.fdbcont_changed;
 end $$;
 
 --! echo "Dump all the GenPept accession associated with genes at ZFIN that are still attributed to a non-load pub"
