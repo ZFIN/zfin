@@ -2,6 +2,7 @@ package org.zfin.antibody;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
+import org.zfin.ExternalNote;
 import org.zfin.Species;
 import org.zfin.anatomy.DevelopmentStage;
 import org.zfin.anatomy.presentation.AnatomyLabel;
@@ -61,6 +62,24 @@ public class AntibodyService {
             throw new RuntimeException("No antibody object provided");
         }
         this.antibody = antibody;
+    }
+
+    /** Publication the antibody's public comment is cited to on the antibody page. */
+    public static final String PUBLIC_COMMENT_PUBLICATION_ID = "ZDB-PUB-020723-5";
+
+    /**
+     * The notes shown on the antibody page: the external notes plus the public comment,
+     * if it has any text. A comment of only whitespace would show as a citation without a note.
+     */
+    public static List<ExternalNote> getNotesForPage(Antibody antibody) {
+        List<ExternalNote> notes = new ArrayList<>(antibody.getExternalNotes());
+        if (StringUtils.isNotBlank(antibody.getPublicComments())) {
+            ExternalNote note = new ExternalNote();
+            note.setNote(antibody.getPublicComments());
+            note.setPublication(getPublicationRepository().getPublication(PUBLIC_COMMENT_PUBLICATION_ID));
+            notes.add(note);
+        }
+        return notes;
     }
 
     /**
