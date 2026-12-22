@@ -122,14 +122,18 @@ task ncbiGeneSymbolMatchTask(type: JavaExec) {
     systemProperty "ncbiNotInAnnotationUrl", System.getProperty("ncbiNotInAnnotationUrl", null)
 }
 
+// ZFIN-10368: -Dzfin.uiIndexer.inPlace=false on the gradle command line selects the old clean-and-save path; a
+// JavaExec task starts its own JVM and forwards no system properties unless told to.
 task createUIIndex(type: JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     main = 'org.zfin.indexer.UiIndexer'
+    systemProperty 'zfin.uiIndexer.inPlace', System.getProperty('zfin.uiIndexer.inPlace', 'true')
 }
 
 task runPhenotypeIndexer(type: JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     main = 'org.zfin.indexer.UiIndexer'
+    systemProperty 'zfin.uiIndexer.inPlace', System.getProperty('zfin.uiIndexer.inPlace', 'true')
     args 'TermPhenotype'
     args 'ChebiPhenotype'
 }

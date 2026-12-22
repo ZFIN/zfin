@@ -588,9 +588,13 @@ public class HibernateOntologyRepository implements OntologyRepository {
         return query.list();
     }
 
+    /**
+     * The ids are sorted: the arrays are stored in the ui tables, and the order all_term_contains returns them in follows
+     * its physical row order, which changes whenever the table is rewritten (ZFIN-10368).
+     */
     @Override
     public String[] getAncestorTermIds(String termZdbId) {
-        String sql = "select alltermcon_container_zdb_id from all_term_contains where alltermcon_contained_zdb_id = :termId";
+        String sql = "select alltermcon_container_zdb_id from all_term_contains where alltermcon_contained_zdb_id = :termId order by alltermcon_container_zdb_id";
         List<String> ids = HibernateUtil.currentSession().createNativeQuery(sql, String.class)
             .setParameter("termId", termZdbId)
             .list();
@@ -603,7 +607,7 @@ public class HibernateOntologyRepository implements OntologyRepository {
             return Map.of();
         }
         String sql = """
-            select alltermcon_contained_zdb_id, array_agg(alltermcon_container_zdb_id)
+            select alltermcon_contained_zdb_id, array_agg(alltermcon_container_zdb_id order by alltermcon_container_zdb_id)
             from all_term_contains
             where alltermcon_contained_zdb_id in (:termIds)
             group by alltermcon_contained_zdb_id

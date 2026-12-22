@@ -117,6 +117,35 @@ public class ChebiPhenotypeDisplay {
     public ChebiPhenotypeDisplay() {
     }
 
+    /**
+     * A detached-from-the-session copy for display: the page changes the statement list (one per
+     * display name, filtered), and doing that on the managed entity made Hibernate rewrite
+     * ui.chebi_phenotype_warehouse_association when the request committed (ZFIN-10368).
+     * The copy is a new transient object that no managed entity refers to, so nothing is persisted.
+     */
+    public ChebiPhenotypeDisplay copyForDisplay(List<PhenotypeStatementWarehouse> displayedStatements) {
+        ChebiPhenotypeDisplay copy = new ChebiPhenotypeDisplay(fish, term);
+        copy.id = id;
+        copy.figure = figure;
+        copy.publication = publication;
+        copy.phenotypeStatements = displayedStatements;
+        copy.experiment = experiment;
+        copy.numberOfFigs = numberOfFigs;
+        copy.hasImages = hasImages;
+        copy.hasChebiInPhenotype = hasChebiInPhenotype;
+        copy.numberOfPubs = numberOfPubs;
+        copy.fishSearch = fishSearch;
+        copy.phenotypeStatementSearch = phenotypeStatementSearch;
+        copy.conditionSearch = conditionSearch;
+        copy.geneSymbolSearch = geneSymbolSearch;
+        copy.multiChebiCondition = multiChebiCondition;
+        copy.amelioratedExacerbatedPhenoSearch = amelioratedExacerbatedPhenoSearch;
+        copy.expConditionChebiSearch = expConditionChebiSearch;
+        copy.ancestorTermIds = ancestorTermIds;
+        copy.includeSubstructures = includeSubstructures;
+        return copy;
+    }
+
     public ChebiPhenotypeDisplay(Fish fish, GenericTerm term) {
         this.fish = fish;
         this.term = term;
