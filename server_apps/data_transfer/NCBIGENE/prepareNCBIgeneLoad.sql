@@ -156,6 +156,39 @@ from genes_supported_by_rna g
 
 \copy (select distinct gene, acc from mappings_of_genes_supported_by_rna) to 'toMap.unl' (delimiter '|');
 
+--!echo 'Add every link attributed to an Ensembl supplement publication to the delete list'
+
+-- ZFIN-10368: NCBIDirectPort used to delete these links itself, after this script ran: every db_link of the NCBI Gene
+-- ID, Vega, GenBank, GenPept, RefSeq and RefPept foreign dbs that a supplement publication (a load-managed publication
+-- that ranks below the RNA publication) attributes, whatever else attributes it. They are on the delete list now, so
+-- loadNCBIgeneAccs.sql removes the ones the run does not find again and keeps the ones it does. This comes after
+-- toMap.unl on purpose: the genes in that list were chosen while these links were still in place.
+--
+-- A link that expression_experiment2 uses is left out. The delete of it used to fail on the foreign key
+-- (expression_experiment2_dblink_foreign_key, ON DELETE RESTRICT), which aborted the whole load; here it stays.
+insert into pre_delete
+select distinct dblink_zdb_id
+  from db_link
+  join record_attribution on recattrib_data_zdb_id = dblink_zdb_id
+ where dblink_fdbcont_zdb_id in ('ZDB-FDBCONT-040412-1',   -- NCBI Gene ID
+                                 'ZDB-FDBCONT-040412-14',  -- Vega
+                                 'ZDB-FDBCONT-040412-37',  -- GenBank RNA
+                                 'ZDB-FDBCONT-040412-42',  -- GenPept
+                                 'ZDB-FDBCONT-040412-36',  -- GenBank DNA
+                                 'ZDB-FDBCONT-040412-38',  -- RefSeq RNA
+                                 'ZDB-FDBCONT-040412-39',  -- RefPept
+                                 'ZDB-FDBCONT-040527-1')   -- RefSeq DNA
+   and recattrib_source_zdb_id in (select lp.lp_pub_zdb_id
+                                     from load_publication lp
+                                     join load l on l.ld_id = lp.lp_ld_id
+                                    where l.ld_name = 'NCBI Gene'
+                                      and lp.lp_load_managed
+                                      and lp.lp_precedence > (select min(lp2.lp_precedence)
+                                                                from load_publication lp2
+                                                                where lp2.lp_ld_id = l.ld_id))
+   and not exists (select 1 from pre_delete where dblink_loaded_zdb_id = dblink_zdb_id)
+   and not exists (select 1 from expression_experiment2 where xpatex_dblink_zdb_id = dblink_zdb_id);
+
 --!echo 'Dump the delete list'
 
 drop table if exists tmp_pre_ncbi_gene_delete;

@@ -59,6 +59,7 @@ import org.zfin.profile.OrganizationUrlTest;
 import org.zfin.profile.ProfileUnitTests;
 import org.zfin.profile.service.BeanCompareServiceTest;
 import org.zfin.datatransfer.ncbi.NCBIGenomeLocationReconcileTest;
+import org.zfin.datatransfer.ncbi.NcbiDeleteListTest;
 import org.zfin.report.LegacyReportAdapterTest;
 import org.zfin.sequence.load.LoadActionReportAdapterTest;
 import org.zfin.uniprot.UniProtReportAdapterTest;
@@ -94,6 +95,7 @@ import org.zfin.util.*;
         DatabaseServiceTest.class,
         DbLinkDisplayComparatorTest.class,
         LegacyReportAdapterTest.class,
+        NcbiDeleteListTest.class,
         NCBIGenomeLocationReconcileTest.class,
         LoadActionReportAdapterTest.class,
         UniProtReportAdapterTest.class,
