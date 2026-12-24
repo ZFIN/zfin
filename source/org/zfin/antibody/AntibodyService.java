@@ -850,6 +850,14 @@ public class AntibodyService {
     }
 
     /**
+     * Keeps the antibody's current name as a previous name (alias) attributed to the publication. Call it before
+     * renaming the antibody: until ZFIN-10691 the rename stored the new name here, and the old name was lost.
+     */
+    public static DataAlias keepNameAsPreviousName(Antibody antibody, String publicationID) {
+        return addDataAliasRelatedEntity(antibody.getZdbID(), antibody.getName(), publicationID);
+    }
+
+    /**
      * Add alias attribute. Same logic as MarkerRPCServiceImpl::addDataAliasRelatedEntity
      */
     public static DataAlias addDataAliasRelatedEntity(String markerID, String aliasName, String publicationID) {
