@@ -385,18 +385,20 @@ table.lab-view-summary-table dd a, table.company-view-summary-table dd a {
 }
 /* End of lab page formatting */
 
-/* Wrap the page title as it appears in the left navigation menu */
-.nav-title-wrap a.back-to-top-link {
-    display: inline;
-    white-space: normal;   /* <-- remove for ellipses truncation */
-    word-break: break-all; /* <-- remove for ellipses truncation */
-}
-
-/* Wrap the page title as it appears in the left navigation menu and break on word separators */
+/* Wrap the page title as it appears in the left navigation menu: break at spaces,
+   and split a word only when it is too long for a line by itself */
+.nav-title-wrap a.back-to-top-link,
 .nav-title-wrap-break-word a.back-to-top-link {
     display: inline;
     white-space: normal;
     word-break: break-word;
+}
+
+/* Construct names are long and full of hyphens; breaking anywhere keeps them compact */
+.nav-title-wrap-break-all a.back-to-top-link {
+    display: inline;
+    white-space: normal;
+    word-break: break-all;
 }
 
 /* Set margin for figure component on publication view page */
