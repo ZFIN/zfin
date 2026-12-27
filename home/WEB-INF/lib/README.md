@@ -34,7 +34,6 @@ availability).
 | `jakarta.servlet.jsp.jstl-api-1.2.7-eclipse-transformed.jar` | jakarta-transformed | JSTL API |
 | `taglibs-standard-impl-1.2.5-eclipse-transformed.jar` | jakarta-transformed | JSTL implementation |
 | `rescu-2.1.0-eclipse-transformed.jar` | jakarta-transformed | REST client |
-| `agr_curation_api.jar` | unpublished internal | Alliance (AGR) curation API client, internal build |
 | `bbop.jar` | unpublished legacy | Berkeley BBOP, v1.000 (~2009) |
 | `obo.jar` | unpublished legacy | Berkeley OBO parser, v1.000 (~2009) |
 
@@ -45,10 +44,10 @@ fetched at build time), there is no public URL to pull a transformed or internal
 jar from. Removing them from the repo would require one of:
 
 - **Publish to a ZFIN-controlled repository** (Nexus/Artifactory or GitHub
-  Packages) and reference by coordinate — works for all nine, adds hosting.
+  Packages) and reference by coordinate — works for all eight, adds hosting.
 - **Generate the transformed jars at build time** — add a Gradle Eclipse
   Transformer step that pulls the upstream `javax` jar from Maven and transforms
-  it during the build. Removes the six transformed jars from git; the three
+  it during the build. Removes the six transformed jars from git; the two
   internal/legacy jars would still need vendoring.
 - **Upgrade to jakarta-native upstream releases** where they now exist (e.g.,
   JSTL 3.0 is jakarta-native on Maven; newer GWT may publish jakarta servlet
