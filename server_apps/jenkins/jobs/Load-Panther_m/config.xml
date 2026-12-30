@@ -1,9 +1,43 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <project>
   <actions/>
-  <description></description>
+  <description><![CDATA[Loads the PANTHER family ID of each ZFIN gene (a PANTHER db_link on the gene) from PANTHER's zebrafish sequence classification file.
+
+The load owns the links attributed to its publication (ZDB-PUB-170810-14, from load_publication) and changes only the difference between the file and those links, in one transaction: pairs new in the file get a link, owned links whose pair left the file are deleted, and links in both are not touched (they keep their ZDB ID). A PANTHER link a curator added (attributed to another publication) is never deleted; if the file confirms it, it also gets the load's attribution, and if the file no longer has it, only the load's attribution is removed and the link is listed under "needs curator review". Running the same file again changes nothing.
+
+DRY_RUN is on by default: the run does its writes and rolls them back, and the report says what it would do. Turn it off to load. Removals above MAX_REMOVALS percent of the owned links roll the run back and fail the job. An empty or cut-off file is refused before anything is written. A real run is logged in load_file_log.
+
+The report is panther_load_report.html (every change is in panther_load_changes.csv).]]></description>
   <keepDependencies>false</keepDependencies>
-  <properties/>
+  <properties>
+    <hudson.model.ParametersDefinitionProperty>
+      <parameterDefinitions>
+        <hudson.model.StringParameterDefinition>
+          <name>PANTHER_RELEASE</name>
+          <description>The PANTHER release to download, for example 12.0 (data.pantherdb.org/ftp/sequence_classifications/&lt;release&gt;/).</description>
+          <defaultValue>12.0</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>PANTHER_URL</name>
+          <description>Optional. The whole URL of the file, instead of the one built from PANTHER_RELEASE (an https: or file: URL).</description>
+          <defaultValue></defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.BooleanParameterDefinition>
+          <name>DRY_RUN</name>
+          <description>Do the writes and roll them back; the report says what would change. Turn off to load.</description>
+          <defaultValue>true</defaultValue>
+        </hudson.model.BooleanParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>MAX_REMOVALS</name>
+          <description>The most the run may remove, as a percentage of the links the load owns (links deleted plus load attributions removed). More rolls the run back and fails the job.</description>
+          <defaultValue>10</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+      </parameterDefinitions>
+    </hudson.model.ParametersDefinitionProperty>
+  </properties>
   <scm class="hudson.scm.NullSCM"/>
   <canRoam>true</canRoam>
   <disabled>false</disabled>
@@ -18,12 +52,12 @@
   <customWorkspace>$TARGETROOT</customWorkspace>
   <builders>
     <hudson.tasks.Shell>
-      <command>cd $TARGETROOT/server_apps/data_transfer/Panther &amp;&amp; ./LoadPanther.groovy -jobName Load-Panther_m</command>
+      <command>cd $SOURCEROOT &amp;&amp; gradle loadPanther</command>
     </hudson.tasks.Shell>
   </builders>
   <publishers>
     <hudson.tasks.ArtifactArchiver>
-      <artifacts>server_apps/data_transfer/Panther/loadPantherReport*</artifacts>
+      <artifacts>panther_load_report.html,panther_load_changes.csv</artifacts>
       <latestOnly>false</latestOnly>
       <allowEmptyArchive>false</allowEmptyArchive>
     </hudson.tasks.ArtifactArchiver>
@@ -34,7 +68,7 @@
           <email>
             <recipientList>@FAILURE-RECIPIENT-LIST@</recipientList>
             <subject>$PROJECT_DEFAULT_SUBJECT</subject>
-            <body>${FILE,path=&quot;$TARGETROOT/server_apps/data_transfer/Panther/loadPantherReport.html&quot;}
+            <body>${FILE,path=&quot;$TARGETROOT/panther_load_report.html&quot;}
 
               See report on Jenkins dashboard: &lt;a href=&quot;${BUILD_URL}&quot;&gt;${BUILD_URL}&lt;/a&gt;
             </body>
@@ -53,7 +87,7 @@
           <email>
             <recipientList>@SUCCESS-RECIPIENT-LIST@</recipientList>
             <subject>$PROJECT_DEFAULT_SUBJECT</subject>
-            <body>${FILE,path=&quot;$TARGETROOT/server_apps/data_transfer/Panther/panther-report.html&quot;}
+            <body>${FILE,path=&quot;$TARGETROOT/panther_load_report.html&quot;}
 
               See report on Jenkins dashboard: &lt;a href=&quot;${BUILD_URL}&quot;&gt;${BUILD_URL}&lt;/a&gt;
             </body>

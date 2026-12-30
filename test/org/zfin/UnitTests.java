@@ -19,6 +19,10 @@ import org.zfin.datatransfer.go.service.GafReportBuilderTest;
 import org.zfin.database.presentation.TableTest;
 import org.zfin.datatransfer.microarray.MicroarrayParseTest;
 import org.zfin.datatransfer.ensembl.EnsemblBaseUrlTest;
+import org.zfin.datatransfer.panther.LoadPantherTaskTest;
+import org.zfin.datatransfer.panther.PantherFileTest;
+import org.zfin.datatransfer.panther.PantherInputCheckTest;
+import org.zfin.datatransfer.panther.PantherLinkDiffTest;
 import org.zfin.datatransfer.service.DownloadServiceFileUrlTest;
 import org.zfin.datatransfer.service.DownloadServiceTruncatedTest;
 import org.zfin.expression.CurationExperimentTest;
@@ -102,7 +106,11 @@ import org.zfin.util.*;
         GafJobEntryFormattersTest.class,
         GafRelationIdTest.class,
         GafReportBuilderTest.class,
-        DbScriptFileParserTest.class,
+        EnsemblBaseUrlTest.class,
+        PantherFileTest.class,
+        PantherInputCheckTest.class,
+        PantherLinkDiffTest.class,
+        LoadPantherTaskTest.class,
         DiseaseDisplayComparatorTest.class,
         DownloadServiceFileUrlTest.class,
         DownloadServiceTruncatedTest.class,
