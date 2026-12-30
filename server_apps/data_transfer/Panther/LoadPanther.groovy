@@ -4,6 +4,7 @@ import org.zfin.properties.ZfinProperties
 import org.zfin.util.ReportGenerator
 import static com.xlson.groovycsv.CsvParser.parseCsv
 
+// TODO: future rewrite could incorporate some of our newer best-practices. See: PR #2175 (branch rtaylorzfin:zfin-10368-panther-load)
 
 ZfinProperties.init("${System.getenv()['ZFIN_PROPERTIES_PATH']}")
 // ZFIN-10433: PANTHER retired ftp.pantherdb.org -- the host stopped answering
