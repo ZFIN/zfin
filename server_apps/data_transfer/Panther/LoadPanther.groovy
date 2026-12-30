@@ -4,6 +4,7 @@ import org.zfin.properties.ZfinProperties
 import org.zfin.util.ReportGenerator
 import static com.xlson.groovycsv.CsvParser.parseCsv
 
+// TODO: future rewrite could incorporate some of our newer best-practices. See: PR #2175 (branch rtaylorzfin:zfin-10368-panther-load)
 
 ZfinProperties.init("${System.getenv()['ZFIN_PROPERTIES_PATH']}")
 // ZFIN-10433: PANTHER retired ftp.pantherdb.org -- the host stopped answering
@@ -59,7 +60,10 @@ PRE_FILE = "prepanther.unl"
 POST_FILE = "postpanther.unl"
 
 
-def pantherIDs = parseCsv(new FileReader(inputFile), separator: '|')
+// ZFIN-10368: the file has no header line. Without columnNames and readFirstLine
+// the parser took the first data line for a header and it was never loaded.
+def pantherIDs = parseCsv(new FileReader(inputFile), separator: '|',
+        columnNames: ['species', 'zfin', 'panther'], readFirstLine: true)
 new File(OUTFILE).withWriter { outFile ->
     pantherIDs.each { csv ->
 
@@ -80,6 +84,11 @@ dbname = System.getenv("DBNAME")
 println("Loading terms into $dbname")
 
 
+// ZFIN-10368: change only the difference, so links that stay keep their ZDB IDs.
+// (No SQL comments in the string below: dbaccess() joins the lines.)
+// 1. delete the PANTHER links whose (gene, family) is no longer in the file, through
+//    zdb_active_data, which takes db_link and record_attribution with it;
+// 2. drop from tmp_terms the pairs that already have a link, so only new pairs are inserted.
 psql dbname, """
 
 \\copy (SELECT dblink_linked_recid,dblink_acc_num FROM db_link where dblink_fdbcont_zdb_id=(select fdbcont_zdb_id from foreign_db_contains where fdbcont_fdb_db_id=65)) TO $PRE_FILE;
@@ -97,7 +106,14 @@ psql dbname, """
 update tmp_terms set fdbcontid = (select fdbcont_zdb_id from foreign_db_contains where fdbcont_fdb_db_id=65);
 
 delete from tmp_terms where id not in (select mrkr_zdb_id from marker where mrkr_type='GENE');
-delete from db_link where dblink_fdbcont_zdb_id=(select fdbcont_zdb_id from foreign_db_contains where fdbcont_fdb_db_id=65);
+
+delete from zdb_active_data where zactvd_zdb_id in (
+  select dblink_zdb_id from db_link
+   where dblink_fdbcont_zdb_id=(select fdbcont_zdb_id from foreign_db_contains where fdbcont_fdb_db_id=65)
+     and not exists (select 1 from tmp_terms t where t.id=dblink_linked_recid and t.name=dblink_acc_num));
+
+delete from tmp_terms t where exists (select 1 from db_link
+   where dblink_fdbcont_zdb_id=t.fdbcontid and dblink_linked_recid=t.id and dblink_acc_num=t.name);
 
 update tmp_terms set dblinkid = get_id('DBLINK');
 
