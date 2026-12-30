@@ -19,6 +19,7 @@ import { linkedFeaturesListRendererEntry } from './renderers/LinkedFeaturesListR
 import { publicationsListRendererEntry } from './renderers/PublicationsListRenderer';
 import type { FieldStatus } from '../components/StatusBadge';
 import { StatusRefetchContext } from '../statusRefetchContext';
+import { useFlushOnPageHide } from './useFlushOnPageHide';
 
 type FormData = Record<string, unknown>;
 
@@ -226,6 +227,28 @@ export function SchemaForm({
     const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
     const formDataKey = formData == null ? 'null' : JSON.stringify(formData);
+
+    // Same page-leave flush as useAutosavedSchemaForm (ZFIN-10670): an edit
+    // made just before Logout would otherwise die with the debounce timer.
+    // Only for a submission that already exists: creating the row needs a
+    // round trip the departing page can't wait for, and a brand-new form
+    // with nothing saved yet has nothing of the curator's to lose but that.
+    const formDataRef = React.useRef(formData);
+    formDataRef.current = formData;
+    useFlushOnPageHide(() => {
+        const id = submissionIdRef.current;
+        const data = formDataRef.current;
+        const savedRef = lastSavedRef.current;
+        if (readonly || !id || data == null || savedRef == null) {return;}
+        const changes = diffLeaves(savedRef, data)
+            .filter(([path]) => !EXTERNALLY_MANAGED_PATHS.has(path));
+        if (changes.length === 0) {return;}
+        lastSavedRef.current = data;
+        for (const [path, value] of changes) {
+            api.patch(`/line-submissions/${id}`, { path, value }, { keepalive: true })
+                .catch(() => {});
+        }
+    });
 
     React.useEffect(() => {
         // No autosave until the seed has applied.

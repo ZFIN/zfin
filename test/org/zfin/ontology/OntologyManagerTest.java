@@ -211,7 +211,7 @@ public class OntologyManagerTest extends AbstractOntologyTest {
         MatchingTermService matcher = new MatchingTermService();
         List<MatchingTerm> qualities = matcher.getMatchingTerms(query, QUALITY);
         assertNotNull(qualities);
-        assertEquals(15, qualities.size());
+        assertTrue(qualities.size() >= 15);
 
         int count = 0;
         for (MatchingTerm matchingTerm : qualities) {

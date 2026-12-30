@@ -20,15 +20,27 @@ jobs:
 
     steps:
     - uses: actions/checkout@v3
-    - name: Set up JDK 21
+    # Two JDKs (ZFIN-10361): 25 is the build's Java toolchain (compile, tests); 21 is listed
+    # last so it stays the default JAVA_HOME that Gradle 8 itself, Ant and Groovy run on
+    # (Gradle 8 cannot run on 25).
+    - name: Set up JDK 25 and 21
       uses: actions/setup-java@v4
       with:
-        java-version: '21'
+        java-version: |
+          25
+          21
         distribution: 'temurin'
     - name: Setup Gradle 8
       uses: gradle/actions/setup-gradle@v4
       with:
         gradle-version: '8.14.3' # Quotes required to prevent YAML converting to number
+    # Gradle does not look in the runner's tool cache for toolchains; setup-java exports
+    # JAVA_HOME_25_X64. After setup-gradle, so its cache restore cannot replace the file.
+    - name: Point Gradle's toolchain lookup at JDK 25
+      run: |
+        mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+        echo "org.gradle.java.installations.fromEnv=JAVA_HOME_25_X64" >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
+        echo "org.gradle.java.installations.auto-download=false" >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
     - uses: wtfjoke/setup-groovy@v1
       with:
         groovy-version: '4.0.29'

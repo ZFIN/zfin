@@ -15,6 +15,7 @@ import org.zfin.gwt.root.dto.VariantDTO;
 import org.zfin.gwt.root.ui.NumberTextBox;
 import org.zfin.gwt.root.ui.StringListBox;
 import org.zfin.gwt.root.ui.StringTextBox;
+import org.zfin.gwt.root.util.BooleanCollector;
 import org.zfin.gwt.root.util.StringUtils;
 
 import java.util.HashSet;
@@ -73,7 +74,9 @@ public class VariantView extends Composite implements MutationDetailWidgets {
     private final MutationDetailPresenter mutationDetailPresenter;
     private int variantNumber;
     private String zdbID;
-    // set by any edit, cleared when the block is filled from a saved variant
+    // the saved variant this block shows (editing), or null for a new variant
+    private VariantDTO savedDto;
+    // a new variant: set by any edit
     private boolean changed;
     // the vocabulary lists load asynchronously; a saved variant is shown once they are there
     private boolean listsLoaded;
@@ -235,8 +238,38 @@ public class VariantView extends Composite implements MutationDetailWidgets {
                 startLocHint, endLocHint, startLocation, endLocation);
     }
 
+    /**
+     * A saved variant is compared with what is shown, field by field, which also marks each field dirty or clean
+     * the way the feature's own fields are (ZFIN-10623). A new variant counts as changed after any edit; whatever
+     * is filled in is marked dirty, as on the feature's own fields when nothing was saved.
+     */
     boolean isChanged() {
-        return changed;
+        if (savedDto == null) {
+            boolean filledIn = isDirty(new VariantDTO());
+            return changed || filledIn;
+        }
+        if (pendingDto != null) {
+            // not shown yet: the saved variant is unchanged
+            return false;
+        }
+        return isDirty(savedDto);
+    }
+
+    private boolean isDirty(VariantDTO saved) {
+        FeatureTypeEnum savedType = saved.getVariantType();
+        BooleanCollector col = new BooleanCollector(true);
+        col.addBoolean(variantTypeBox.isDirty(savedType == null ? null : savedType.name()));
+        col.addBoolean(chromosome.isDirty(saved.getChromosome()));
+        col.addBoolean(assembly.isDirty(saved.getAssembly()));
+        col.addBoolean(startLocation.isDirty(saved.getStartLocation()));
+        if (getVariantType() != FeatureTypeEnum.POINT_MUTATION) {
+            // a point mutation's end is its start
+            col.addBoolean(endLocation.isDirty(saved.getEndLocation()));
+        }
+        col.addBoolean(evidenceCode.isDirty(saved.getEvidence()));
+        col.addBoolean(EditMutationDetailPresenter.isDirty(this, saved.getFgmdChangeDTO(), saved.getDnaChangeDTO(),
+                saved.getProteinChangeDTO(), saved.getTranscriptChangeDTOSet(), mutationDetailPresenter.getDtoSet()));
+        return col.arrivedValue();
     }
 
     VariantDTO getDto() {
@@ -268,6 +301,8 @@ public class VariantView extends Composite implements MutationDetailWidgets {
     /** Fill the block from a saved variant (editing), or from the form's own fields (type changed to Complex). */
     void populate(VariantDTO dto) {
         zdbID = dto.getZdbID();
+        // a variant without an id was copied from the form's fields: nothing saved to compare with
+        savedDto = dto.getZdbID() == null ? null : dto;
         if (!listsLoaded) {
             pendingDto = dto;
             return;
@@ -286,6 +321,10 @@ public class VariantView extends Composite implements MutationDetailWidgets {
         mutationDetailProteinView.populateFields(dto.getProteinChangeDTO());
         mutationDetailPresenter.setDtoSet(dto.getTranscriptChangeDTOSet());
         changed = false;
+        if (savedDto != null) {
+            // clears the dirty marks left from before a revert
+            isDirty(savedDto);
+        }
     }
 
     private static void selectText(StringListBox listBox, String text) {

@@ -87,7 +87,8 @@ public class AntibodyDetailsController {
             updates.add(nameUpdate);
             updates.add(abbreviationUpdate);
 
-            AntibodyService.addDataAliasRelatedEntity(antibodyZdbId, formData.getName(), publicationID);
+            // before the updates are applied, so the name kept is the old one (ZFIN-10691)
+            AntibodyService.keepNameAsPreviousName(antibody, publicationID);
         }
 
         //special handling for ABRegistryID

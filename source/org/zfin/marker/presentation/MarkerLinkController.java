@@ -318,7 +318,15 @@ public class MarkerLinkController {
         boolean databaseUpdated = !StringUtils.equals(link.getReferenceDatabase().getZdbID(), updatedLink.getReferenceDatabaseZdbID());
 
         ReferenceDatabase database = sequenceRepository.getReferenceDatabaseByID(updatedLink.getReferenceDatabaseZdbID());
-        ;
+        // same accession format check as when adding a link, so the curator gets the rule's message and not a
+        // database constraint error; only for a changed accession or database, so an old value doesn't block a
+        // change of the references
+        if (!errors.hasErrors() && (accessionUpdated || databaseUpdated)) {
+            Optional<String> formatMessage = database.getValidationFailedMessage(updatedLink.getAccession());
+            if (formatMessage.isPresent()) {
+                errors.rejectValue("accession", "marker.link.accession.invalid", formatMessage.get());
+            }
+        }
         if (!errors.hasErrors() && (accessionUpdated || databaseUpdated)) {
             DBLink existingLink = sequenceRepository.getDBLinkByAlternateKey(updatedLink.getAccession(), link.getDataZdbID(), database);
             if (existingLink != null) {

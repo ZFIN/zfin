@@ -24,7 +24,7 @@ type Entity = { id: number; additionalInfo: string };
 /** No Controls flagged, so every path autosaves and none refresh the parent. */
 const PLAIN_UI_SCHEMA = { type: 'VerticalLayout', elements: [] };
 
-type PatchCall = { url: string; body: { path: string; value: unknown } };
+type PatchCall = { url: string; body: { path: string; value: unknown }; keepalive?: boolean };
 
 function installFetchStub(patches: PatchCall[]): () => void {
     const original = globalThis.fetch;
@@ -39,7 +39,7 @@ function installFetchStub(patches: PatchCall[]): () => void {
         }
         if (method === 'PATCH') {
             const body = JSON.parse(String(init?.body ?? '{}'));
-            patches.push({ url, body });
+            patches.push({ url, body, keepalive: init?.keepalive });
             return new Response(JSON.stringify({}), {
                 status: 200,
                 headers: { 'Content-Type': 'application/json' },
@@ -229,6 +229,90 @@ describe('useAutosavedSchemaForm re-seed from a later server response', () => {
             (handle.formData as Entity).additionalInfo, 'typed by curator',
             'a stale refetch must not revert an edit saved in this mount',
         );
+
+        restoreFetch();
+    });
+});
+
+/**
+ * ZFIN-10670: leaving the page (Logout, a nav link, closing the tab) inside
+ * the 800ms debounce lost the edit. Nothing unmounts on a page change, so the
+ * unmount flush above never ran; the page went away with the timer pending.
+ * The hook now sends what is outstanding on pagehide, with keepalive.
+ */
+describe('useAutosavedSchemaForm page-leave flush', () => {
+    const leavePage = () => act(() => { window.dispatchEvent(new window.Event('pagehide')); });
+
+    it('sends a pending edit with keepalive when the page is left', async () => {
+        const patches: PatchCall[] = [];
+        const restoreFetch = installFetchStub(patches);
+
+        const { handle } = renderHarness(
+            { id: 6, additionalInfo: 'old value' },
+            () => {},
+            () => { throw new Error('onRefreshParent should not fire'); },
+        );
+
+        await waitFor(() => assert.ok(handle.setFormData));
+        act(() => {
+            handle.setFormData!((prev) => ({ ...(prev as FormFor<Entity>), additionalInfo: 'new value' }));
+        });
+        leavePage();
+
+        // Straight away, not after the debounce: the page is going.
+        await waitFor(() => assert.equal(patches.length, 1), { timeout: 300, interval: 10 });
+        assert.equal(patches[0].url, '/action/api/zirc/test/6');
+        assert.deepEqual(patches[0].body, { path: '/additionalInfo', value: 'new value' });
+        assert.equal(patches[0].keepalive, true, 'without keepalive the browser cancels it with the page');
+
+        // If the page survives (back/forward cache), the debounced save must
+        // not send the same change a second time.
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        assert.equal(patches.length, 1);
+
+        restoreFetch();
+    });
+
+    it('sends nothing on page leave when everything is saved', async () => {
+        const patches: PatchCall[] = [];
+        const restoreFetch = installFetchStub(patches);
+
+        const { handle } = renderHarness(
+            { id: 7, additionalInfo: 'unchanged' },
+            () => {},
+            () => {},
+        );
+
+        await waitFor(() => assert.ok(handle.setFormData));
+        leavePage();
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        assert.equal(patches.length, 0);
+
+        restoreFetch();
+    });
+
+    it('stops listening once the editor is gone', async () => {
+        const patches: PatchCall[] = [];
+        const restoreFetch = installFetchStub(patches);
+
+        const { handle, unmount } = renderHarness(
+            { id: 8, additionalInfo: 'old value' },
+            () => {},
+            () => {},
+        );
+
+        await waitFor(() => assert.ok(handle.setFormData));
+        act(() => {
+            handle.setFormData!((prev) => ({ ...(prev as FormFor<Entity>), additionalInfo: 'new value' }));
+        });
+        unmount();
+        // The unmount flush sends it once...
+        await waitFor(() => assert.equal(patches.length, 1));
+        // ...and a later page leave must not send it again from a dead editor.
+        leavePage();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        assert.equal(patches.length, 1);
 
         restoreFetch();
     });

@@ -158,7 +158,7 @@ public class AntibodyService {
         List<String> toDelete = new ArrayList<>(CollectionUtils.subtract(existingIDs, listOfIDs));
         List<String> toAdd = new ArrayList<>(CollectionUtils.subtract(listOfIDs, existingIDs));
 
-        int count = getMarkerRepository().deleteMarkerDBLinksByIDList(refDB, toDelete);
+        int count = getMarkerRepository().deleteMarkerDBLinksByIDList(antibody.getZdbID(), refDB, toDelete);
 
         for (String newRegistryID : toAdd) {
             MarkerDBLink mdb = new MarkerDBLink();
@@ -847,6 +847,14 @@ public class AntibodyService {
 
     public void setFigureSummary(List<FigureSummaryDisplay> figureSummary) {
         this.figureSummary = figureSummary;
+    }
+
+    /**
+     * Keeps the antibody's current name as a previous name (alias) attributed to the publication. Call it before
+     * renaming the antibody: until ZFIN-10691 the rename stored the new name here, and the old name was lost.
+     */
+    public static DataAlias keepNameAsPreviousName(Antibody antibody, String publicationID) {
+        return addDataAliasRelatedEntity(antibody.getZdbID(), antibody.getName(), publicationID);
     }
 
     /**

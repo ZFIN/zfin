@@ -8,7 +8,7 @@ import {
     rankWith,
 } from '@jsonforms/core';
 import { withJsonFormsControlProps } from '@jsonforms/react';
-import { viewConfigFrom, leafOf, commentsEnabled } from '../useViewConfig';
+import { viewConfigFrom, leafOf, commentsEnabled, fieldDomId, fieldLabelId } from '../useViewConfig';
 import { labelById, termLabel } from '../vocabularyHelpers';
 import { useVocabulary, VocabularyName } from '../../api/queries';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -39,8 +39,8 @@ function VocabularySelectRenderer({
     if (visible === false) {return null;}
 
     const fieldName = leafOf(path);
-    const inputId = `fr-${fieldName}`;
-    const labelId = `fr-label-${fieldName}`;
+    const inputId = fieldDomId(config, fieldName);
+    const labelId = fieldLabelId(config, fieldName);
     const view = viewConfigFrom(config);
     const value = (data as string | undefined) ?? '';
 

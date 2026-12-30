@@ -34,10 +34,24 @@ public class EditMutationDetailPresenter extends MutationDetailPresenter {
 
     // for the edit feature section
     public boolean isDirty() {
+        return isDirty(view, dto.getFgmdChangeDTO(), dto.getDnaChangeDTO(), dto.getProteinChangeDTO(),
+                dto.getTranscriptChangeDTOSet(), dtoSet);
+    }
+
+    /**
+     * Compares the mutation detail widgets with the saved values and marks each widget dirty or clean.
+     * Used for the feature itself and for each variant of a Complex feature (ZFIN-10623).
+     *
+     * @param savedTranscripts   the saved transcript consequences
+     * @param currentTranscripts the transcript consequences shown
+     */
+    static boolean isDirty(MutationDetailWidgets view, FeatureGenomeMutationDetailChangeDTO fgmdChangeDTO,
+                           MutationDetailDnaChangeDTO dnaChangeDTO, MutationDetailProteinChangeDTO proteinChangeDTO,
+                           Set<MutationDetailTranscriptChangeDTO> savedTranscripts,
+                           Set<MutationDetailTranscriptChangeDTO> currentTranscripts) {
 
         BooleanCollector col = new BooleanCollector(true);
-        GenomicMutationDetailView genMutView=view.getGenomicMutationDetailView();
-        FeatureGenomeMutationDetailChangeDTO fgmdChangeDTO=dto.getFgmdChangeDTO();
+        GenomicMutationDetailView genMutView = view.getGenomicMutationDetailView();
         if (fgmdChangeDTO == null) {
             for (IsDirtyWidget widget : genMutView.getValueFields())
                 col.addBoolean(widget.isDirty(null));
@@ -48,7 +62,6 @@ public class EditMutationDetailPresenter extends MutationDetailPresenter {
         }
 
         MutationDetailDNAView mutationDetailDnaView = view.getMutationDetailDnaView();
-        MutationDetailDnaChangeDTO dnaChangeDTO = dto.getDnaChangeDTO();
 
         if (dnaChangeDTO == null) {
             for (IsDirtyWidget widget : mutationDetailDnaView.getValueFields())
@@ -68,7 +81,6 @@ public class EditMutationDetailPresenter extends MutationDetailPresenter {
             col.addBoolean(mutationDetailDnaView.zfinAccessionBox.getAccessionNumber().isDirty(dnaChangeDTO.getSequenceReferenceAccessionNumber()));
         }
         MutationDetailProteinView mutationDetailProteinView = view.getMutationDetailProteinView();
-        MutationDetailProteinChangeDTO proteinChangeDTO = dto.getProteinChangeDTO();
         if (proteinChangeDTO == null) {
             for (IsDirtyWidget widget : mutationDetailProteinView.getValueFields())
                 col.addBoolean(widget.isDirty(null));
@@ -85,17 +97,16 @@ public class EditMutationDetailPresenter extends MutationDetailPresenter {
         }
 
 
-        Set<MutationDetailTranscriptChangeDTO> transcriptChangeDTOSet = dto.getTranscriptChangeDTOSet();
-        if (transcriptChangeDTOSet == null || transcriptChangeDTOSet.isEmpty()) {
+        if (savedTranscripts == null || savedTranscripts.isEmpty()) {
             // check if there are any transcript records created
-            col.addBoolean(!dtoSet.isEmpty());
+            col.addBoolean(currentTranscripts != null && !currentTranscripts.isEmpty());
         } else {
-            if (dtoSet != null) {
-                for (MutationDetailTranscriptChangeDTO detailDto : dtoSet) {
-                    col.addBoolean(!transcriptChangeDTOSet.contains(detailDto));
+            if (currentTranscripts != null) {
+                for (MutationDetailTranscriptChangeDTO detailDto : currentTranscripts) {
+                    col.addBoolean(!savedTranscripts.contains(detailDto));
                 }
-                for (MutationDetailTranscriptChangeDTO detailDto : transcriptChangeDTOSet) {
-                    col.addBoolean(!dtoSet.contains(detailDto));
+                for (MutationDetailTranscriptChangeDTO detailDto : savedTranscripts) {
+                    col.addBoolean(!currentTranscripts.contains(detailDto));
                 }
             }
         }

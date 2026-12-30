@@ -149,7 +149,8 @@ is recorded with `script` under:
   /research/zusers/informix/release-logs/
 
 These logs can be replayed via (for example):
-  scriptreplay -d 3 -t ./1178.timing ./1178
+  scriptreplay -d 3 -t ./1188-2026-08-09-13-58-52-is-zfin-dkr-p05.timing \
+      ./1188-2026-08-09-13-58-52-is-zfin-dkr-p05
 The -d flag is the divisor that determines playback speed.
 
 If you run into git permission issues, they are likely caused by
@@ -225,6 +226,11 @@ if [ -z "$RELEASE_PROMPTS_RECORDING" ] && [ -z "$NO_SCRIPT" ]; then
         exit 1
     fi
 
+    # One recording per run: release, start time and short hostname, e.g.
+    # 1188-2026-08-09-13-58-52-is-zfin-dkr-p05, so a rerun or a second host
+    # never appends to (or is blocked by) an earlier recording.
+    LOG_NAME="$RELEASE-$(date +%Y-%m-%d-%H-%M-%S)-$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo unknown)"
+
     # Preflight the recording paths. LOG_DIR lives on a network mount and is
     # shared between accounts, so a stale mount, a full disk, or a log file
     # left behind by another user all make `script` exit the instant it
@@ -234,7 +240,7 @@ if [ -z "$RELEASE_PROMPTS_RECORDING" ] && [ -z "$NO_SCRIPT" ]; then
     if ! mkdir -p "$LOG_DIR" 2>/dev/null; then
         log_problem="cannot create log directory $LOG_DIR"
     else
-        for log_file in "$LOG_DIR/$RELEASE" "$LOG_DIR/$RELEASE.timing"; do
+        for log_file in "$LOG_DIR/$LOG_NAME" "$LOG_DIR/$LOG_NAME.timing"; do
             if [ -e "$log_file" ]; then
                 if [ ! -w "$log_file" ]; then
                     log_problem="$log_file exists but is not writable (owned by $(path_owner "$log_file"))"
@@ -261,8 +267,8 @@ if [ -z "$RELEASE_PROMPTS_RECORDING" ] && [ -z "$NO_SCRIPT" ]; then
         read -rp "Press Enter to continue WITHOUT recording (Ctrl-C to abort)... " _
     else
         export RELEASE_PROMPTS_RECORDING=1
-        echo "Recording session to $LOG_DIR/$RELEASE (timing $LOG_DIR/$RELEASE.timing)..."
-        exec script --timing="$LOG_DIR/$RELEASE.timing" "$LOG_DIR/$RELEASE" -c "$SCRIPT_PATH"
+        echo "Recording session to $LOG_DIR/$LOG_NAME (timing $LOG_DIR/$LOG_NAME.timing)..."
+        exec script --timing="$LOG_DIR/$LOG_NAME.timing" "$LOG_DIR/$LOG_NAME" -c "$SCRIPT_PATH"
     fi
 fi
 

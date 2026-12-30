@@ -4,6 +4,7 @@ import type { JsonSchema, UISchemaElement } from '@jsonforms/core';
 import { api } from '../api/client';
 import { FormFor, seedFromDto, diffLeaves } from '../api/formHelpers';
 import { SaveStatus } from '../components/SaveStatusBadge';
+import { useFlushOnPageHide } from './useFlushOnPageHide';
 
 /**
  * The autosave state machine shared by every schema-driven aggregate
@@ -238,6 +239,31 @@ export function useAutosavedSchemaForm<TDto extends object>(
     onSavedRef.current = onSaved;
     const onRefreshParentRef = React.useRef(onRefreshParent);
     onRefreshParentRef.current = onRefreshParent;
+    const schemaLoadedRef = React.useRef(false);
+    schemaLoadedRef.current = !!schemaQuery.data;
+
+    // Leaving the page inside the debounce window (ZFIN-10670: add a
+    // consequence, then Logout) tears the page down with the timer still
+    // pending. Send what is outstanding now, with keepalive so the browser
+    // lets the requests finish. Fire-and-forget: there is no page left to
+    // show a result on. lastSavedRef moves first so that, if the page comes
+    // back from the back/forward cache, the timer doesn't send it again.
+    useFlushOnPageHide(() => {
+        const id = entityIdRef.current;
+        const data = formDataRef.current;
+        const savedRef = lastSavedRef.current;
+        // Same gate as the autosave effect: without the schema the skip-set
+        // is empty and server-managed paths would be PATCHed.
+        if (id == null || data == null || savedRef == null || !schemaLoadedRef.current) {return;}
+        const changes = diffLeaves(savedRef, data)
+            .filter(([path]) => !flagsRef.current.skipPaths.has(path));
+        if (changes.length === 0) {return;}
+        lastSavedRef.current = data;
+        for (const [path, value] of changes) {
+            api.patch(patchEndpointForRef.current(id), { path, value }, { keepalive: true })
+                .catch(() => {});
+        }
+    });
 
     React.useEffect(() => {
         // No autosave until the seed has applied and the schema (and thus the

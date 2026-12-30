@@ -9,7 +9,6 @@ import org.zfin.zirc.api.jsonschema.JsonSchema;
 import org.zfin.zirc.api.jsonschema.NumberSchema;
 import org.zfin.zirc.api.jsonschema.ObjectSchema;
 import org.zfin.zirc.api.jsonschema.StringSchema;
-import org.zfin.zirc.api.jsonschema.YesNoUnknownSchema;
 import org.zfin.zirc.api.uischema.Control;
 import org.zfin.zirc.api.uischema.Group;
 import org.zfin.zirc.api.uischema.Options;
@@ -17,7 +16,6 @@ import org.zfin.zirc.api.uischema.Rule;
 import org.zfin.zirc.api.uischema.UiSchemaElement;
 import org.zfin.zirc.api.uischema.VerticalLayout;
 import org.zfin.zirc.entity.Mutation;
-import org.zfin.zirc.entity.YesNoUnknown;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,13 +28,14 @@ import java.util.function.Function;
  * Single source of truth for the per-mutation edit form. Parallel to
  * {@link ZircFormSchema} but operates on {@link Mutation} entities.
  *
- * <p>M3.3 scope: General, Mutagenesis, Lethality, and Publications sections.
+ * <p>M3.3 scope: General, Mutagenesis, and Publications sections. (Lethality
+ * was here too until ZFIN-10672 moved it into each phenotype.)
  * Per-mutation children (Genes, Lesions, Genotyping Assays, Phenotypes) are
  * later milestones; the assay-type field matrix in M4 is where the deferred
  * path-resolver question finally surfaces.
  *
- * <p>Canonical enum values for mutagenesis stage and lethality
- * stage are starter lists; curators should review before production.
+ * <p>Canonical enum values for mutagenesis stage are a starter list;
+ * curators should review before production.
  */
 public final class ZircMutationFormSchema {
 
@@ -134,9 +133,6 @@ public final class ZircMutationFormSchema {
      */
     private static final String NUCLEOTIDE_ALPHABET = "ACGT";
 
-    private static final List<String> LETHALITY_STAGES = List.of(
-            "embryonic", "larval", "juvenile", "adult", "unknown");
-
     public static JsonSchema schema() {
         Map<String, JsonSchema> properties = new LinkedHashMap<>();
         // General
@@ -160,13 +156,6 @@ public final class ZircMutationFormSchema {
         properties.put("molecularlyCharacterized",   BooleanSchema.nullable("Molecularly Characterized"));
         properties.put("inducedBackground",          StringSchema.of(
                 "Background on which the mutation was induced", 255));
-        // Lethality
-        properties.put("homozygousLethal",           YesNoUnknownSchema.of("Homozygous Lethal"));
-        properties.put("lethalityStageTypical",      StringSchema.of("Typical Lethality Stage", 255));
-        properties.put("lethalitySpecificTimepoint", StringSchema.of("Specific Timepoint", 255));
-        properties.put("lethalityWindowStart",       StringSchema.of("Lethality Window Start", 255));
-        properties.put("lethalityWindowEnd",         StringSchema.of("Lethality Window End", 255));
-        properties.put("lethalityAdditionalInfo",    StringSchema.of("Lethality Additional Info", 5000));
         // Publications
         properties.put("publications",               new ArraySchema("Publications",
                                                             new StringSchema(null, null, null, null, null),
@@ -192,9 +181,6 @@ public final class ZircMutationFormSchema {
     }
 
     public static UiSchemaElement uiSchema() {
-        // Conditional reveal: lethality detail fields only render when
-        // homozygousLethal is exactly true.
-        Rule showWhenLethal = Rule.showWhenTrue("#/properties/homozygousLethal");
         // Twin rules on the alleleDesignation pair: plain input renders when
         // the curator doesn't claim the allele already exists in ZFIN;
         // marker autocomplete renders when they do.
@@ -315,24 +301,6 @@ public final class ZircMutationFormSchema {
                                 Options.of().withWidget("phenotypesList").withManagesOwnPersistence(true), null)),
                         Options.of().withLayout("plain"),
                         null),
-                Group.of("Lethality", List.of(
-                        new Control("#/properties/homozygousLethal",
-                                Options.of().withWidget("yesNoRadio"), null),
-                        new Control("#/properties/lethalityStageTypical",
-                                Options.of().withWidget("selectWithOther").withStandardValues(LETHALITY_STAGES),
-                                showWhenLethal),
-                        new Control("#/properties/lethalitySpecificTimepoint",
-                                Options.of()
-                                        .withPlaceholder("e.g. 48 hpf")
-                                        .withHelpText("Single timepoint when most homozygotes die. Use the window fields below for a range."),
-                                showWhenLethal),
-                        new Control("#/properties/lethalityWindowStart",
-                                Options.of().withPlaceholder("e.g. 24 hpf"), showWhenLethal),
-                        new Control("#/properties/lethalityWindowEnd",
-                                Options.of().withPlaceholder("e.g. 72 hpf"), showWhenLethal),
-                        new Control("#/properties/lethalityAdditionalInfo",
-                                Options.of().withMulti(true), showWhenLethal)
-                )),
                 Group.of("Publications", List.of(
                         new Control("#/properties/publications",
                                 Options.of()
@@ -376,20 +344,6 @@ public final class ZircMutationFormSchema {
                     Mutation::getMolecularlyCharacterized,  (m, v) -> m.setMolecularlyCharacterized(boolNullable(v))),
             field("/inducedBackground",
                     Mutation::getInducedBackground,         (m, v) -> m.setInducedBackground(text(v))),
-            // Lethality
-            field("/homozygousLethal",
-                    Mutation::getHomozygousLethal,
-                    (m, v) -> m.setHomozygousLethal(YesNoUnknown.fromJson(v))),
-            field("/lethalityStageTypical",
-                    Mutation::getLethalityStageTypical,     (m, v) -> m.setLethalityStageTypical(text(v))),
-            field("/lethalitySpecificTimepoint",
-                    Mutation::getLethalitySpecificTimepoint, (m, v) -> m.setLethalitySpecificTimepoint(text(v))),
-            field("/lethalityWindowStart",
-                    Mutation::getLethalityWindowStart,      (m, v) -> m.setLethalityWindowStart(text(v))),
-            field("/lethalityWindowEnd",
-                    Mutation::getLethalityWindowEnd,        (m, v) -> m.setLethalityWindowEnd(text(v))),
-            field("/lethalityAdditionalInfo",
-                    Mutation::getLethalityAdditionalInfo,   (m, v) -> m.setLethalityAdditionalInfo(text(v))),
             // Publications — clear+addAll keeps Hibernate's persistent collection reference intact
             field("/publications",
                     Mutation::getPublications,

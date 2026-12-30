@@ -237,7 +237,10 @@ describe('vocabularyMultiSelect widget', () => {
         },
     };
 
-    it('adds a term, stores an array of ids, and stops offering it', async () => {
+    // ZFIN-10670: picking a term used to only stage it, behind a separate
+    // "+ Add consequence" button. A curator who picked and moved on saw the
+    // term in the select but nothing was stored, so it was gone after logout.
+    it('adds a term as soon as it is picked, with no Add button to press', async () => {
         const h = renderForm({
             schema,
             uischema,
@@ -248,15 +251,57 @@ describe('vocabularyMultiSelect widget', () => {
         await waitFor(() => {
             assert.ok(screen.getByRole('option', { name: 'premature stop' }));
         });
+        assert.equal(screen.queryByRole('button', { name: /add/i }), null,
+            'there must be no second step that a pick can wait on');
         fireEvent.change(screen.getByLabelText('transcriptConsequences'),
             { target: { value: 'ZDB-TERM-10' } });
-        fireEvent.click(screen.getByRole('button', { name: '+ Add' }));
 
         await waitFor(() => {
             assert.deepEqual(h.latest().transcriptConsequences, ['ZDB-TERM-10']);
         });
         // Already chosen, so it drops out of the picker.
         assert.equal(screen.queryByRole('option', { name: 'premature stop' }), null);
+        // And the select is back on its placeholder: a term only ever shows
+        // as chosen in the list, which is what gets saved.
+        assert.equal((screen.getByLabelText('transcriptConsequences') as HTMLSelectElement).value, '');
+        h.cleanupFetch();
+    });
+
+    it('adds a second pick to the first', async () => {
+        const h = renderForm({
+            schema,
+            uischema,
+            data: { transcriptConsequences: ['ZDB-TERM-10'] },
+            vocabularies: { transcript_consequence_term: TRANSCRIPT_CONSEQUENCES },
+        });
+
+        await waitFor(() => {
+            assert.ok(screen.getByRole('option', { name: 'frameshift' }));
+        });
+        fireEvent.change(screen.getByLabelText('transcriptConsequences'),
+            { target: { value: 'ZDB-TERM-12' } });
+
+        await waitFor(() => {
+            assert.deepEqual(h.latest().transcriptConsequences, ['ZDB-TERM-10', 'ZDB-TERM-12']);
+        });
+        h.cleanupFetch();
+    });
+
+    it('shows the addLabel option as the placeholder', async () => {
+        const h = renderForm({
+            schema,
+            uischema: {
+                ...uischema,
+                elements: [{ ...uischema.elements[0],
+                    options: { ...uischema.elements[0].options, addLabel: '+ Add consequence' } }],
+            },
+            data: { transcriptConsequences: [] },
+            vocabularies: { transcript_consequence_term: TRANSCRIPT_CONSEQUENCES },
+        });
+
+        await waitFor(() => {
+            assert.ok(screen.getByRole('option', { name: '+ Add consequence' }));
+        });
         h.cleanupFetch();
     });
 
@@ -569,6 +614,40 @@ describe('yesNoRadio widget', () => {
                 ? { title: 'lethal', type: ['boolean', 'string', 'null'], enum: [true, false, 'unknown', null] }
                 : { title: 'lethal', type: ['boolean', 'null'] },
         },
+    });
+
+    // ZFIN-10672: with lethality asked in every phenotype, two cards with the
+    // same yes/no field are open at once. The ids and the radio-group name were
+    // built from the field name alone, so the second card's "No" label pointed
+    // at the first card's radio and its answer was saved to the first phenotype.
+    it('keeps two cards with the same field apart', async () => {
+        const first = renderForm({
+            schema: yesNoSchema(true),
+            uischema: control('yesNoRadio', 'lethal'),
+            data: { lethal: true },
+            config: { recId: 'ZIRC-PHEN-1' },
+        });
+        const second = renderForm({
+            schema: yesNoSchema(true),
+            uischema: control('yesNoRadio', 'lethal'),
+            data: { lethal: null },
+            config: { recId: 'ZIRC-PHEN-3' },
+        });
+
+        const noLabels = screen.getAllByText('No');
+        assert.equal(noLabels.length, 2);
+        fireEvent.click(noLabels[1]);
+
+        await waitFor(() => {
+            assert.equal(second.latest().lethal, false);
+        });
+        assert.equal(first.latest().lethal, true, 'the first card must not change');
+        const yes = screen.getAllByLabelText('Yes') as HTMLInputElement[];
+        assert.equal(yes[0].checked, true, 'the first card Yes stays checked');
+        assert.notEqual(yes[0].name, yes[1].name, 'each card is its own radio group');
+        assert.notEqual(yes[0].id, yes[1].id);
+        first.cleanupFetch();
+        second.cleanupFetch();
     });
 
     it('offers only Yes and No for a plain nullable boolean', () => {

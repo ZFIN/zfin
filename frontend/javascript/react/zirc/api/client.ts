@@ -49,8 +49,10 @@ export const api = {
             method: 'POST',
             body: body === undefined ? undefined : JSON.stringify(body),
         }),
-    patch: <T>(path: string, body: unknown) =>
-        request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
+    // init is for { keepalive: true }: a PATCH sent while the page is being
+    // left (see useFlushOnPageHide) is otherwise cancelled with the page.
+    patch: <T>(path: string, body: unknown, init: RequestInit = {}) =>
+        request<T>(path, { ...init, method: 'PATCH', body: JSON.stringify(body) }),
     delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
     // Multipart POST. body is a FormData; the request helper detects it and
     // skips the JSON Content-Type so the browser can supply the boundary.

@@ -22,7 +22,8 @@ import java.util.Set;
  * System-derived per-field / per-section / overall status for a {@link Mutation},
  * mirroring {@link LineSubmissionStatusComputer}. Currently only the General
  * section is wired; additional sections (Genes, Lesions, Genotyping Assays,
- * Phenotypes, Lethality, Publications) can be added the same way.
+ * Phenotypes, Publications) can be added the same way. Lethality is part of
+ * each phenotype since ZFIN-10672, so it rolls up through Phenotypes.
  */
 public final class MutationStatusComputer {
 
@@ -154,7 +155,6 @@ public final class MutationStatusComputer {
         bySection.put("Variants",           lesionsSection);
         bySection.put("Genotyping Assays", assaysSection);
         bySection.put("Phenotypes",        phenotypesSection);
-        bySection.put("Lethality",         FieldStatus.COMPLETE);
         bySection.put("Publications",      FieldStatus.COMPLETE);
 
         FieldStatus overall = FieldStatus.COMPLETE;

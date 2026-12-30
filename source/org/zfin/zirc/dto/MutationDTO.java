@@ -8,7 +8,6 @@ import org.zfin.zirc.entity.GenotypingAssay;
 import org.zfin.zirc.entity.Lesion;
 import org.zfin.zirc.entity.Mutation;
 import org.zfin.zirc.entity.Phenotype;
-import org.zfin.zirc.entity.YesNoUnknown;
 
 import java.util.Comparator;
 import java.util.List;
@@ -47,13 +46,6 @@ public record MutationDTO(
         // ZFIN-10450. Free text: the picklist has an Other escape, and the
         // widget writes that answer into this same field.
         String inducedBackground,
-        // Lethality
-        YesNoUnknown homozygousLethal,
-        String lethalityStageTypical,
-        String lethalitySpecificTimepoint,
-        String lethalityWindowStart,
-        String lethalityWindowEnd,
-        String lethalityAdditionalInfo,
         // Publications
         List<String> publications,
         // Genotyping assays — summary rows only; full per-assay fields are
@@ -131,12 +123,6 @@ public record MutationDTO(
                 m.getTalenSequence2(),
                 m.getMolecularlyCharacterized(),
                 m.getInducedBackground(),
-                m.getHomozygousLethal(),
-                m.getLethalityStageTypical(),
-                m.getLethalitySpecificTimepoint(),
-                m.getLethalityWindowStart(),
-                m.getLethalityWindowEnd(),
-                m.getLethalityAdditionalInfo(),
                 List.copyOf(m.getPublications() == null ? List.of() : m.getPublications()),
                 assays,
                 genes,

@@ -84,6 +84,48 @@ function hasAcceptedExtension(filename: string, accepted: string[]): boolean {
     return ext != null && accepted.includes(ext);
 }
 
+/**
+ * Image types every current browser draws in an <img>. TIFF, common for
+ * microscopy, is not one of them, so a TIFF keeps only its filename link.
+ */
+const PREVIEWABLE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'];
+const PREVIEWABLE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
+
+/**
+ * Whether a thumbnail can be drawn for the file (ZFIN-10635). The stored
+ * content type is what the browser sent on upload; when it is missing or
+ * generic the extension decides.
+ */
+export function isPreviewableImage(file: { originalFilename: string; contentType: string | null }): boolean {
+    const type = file.contentType?.split(';')[0].trim().toLowerCase();
+    if (type && type !== 'application/octet-stream') {
+        return PREVIEWABLE_TYPES.includes(type);
+    }
+    const ext = extensionOf(file.originalFilename);
+    return ext != null && PREVIEWABLE_EXTENSIONS.includes(ext);
+}
+
+/**
+ * A phenotype image's thumbnail, linking to the full image. If the browser
+ * cannot draw it after all, it is dropped and the filename link remains.
+ */
+function Thumbnail({ href, filename }: { href: string; filename: string }) {
+    const [failed, setFailed] = React.useState(false);
+    if (failed) {return null;}
+    return (
+        <a href={href} target='_blank' rel='noopener noreferrer' className='mr-2 flex-shrink-0'>
+            <img
+                src={href}
+                alt={`Preview of ${filename}`}
+                loading='lazy'
+                onError={() => setFailed(true)}
+                className='border rounded'
+                style={{ width: 96, height: 96, objectFit: 'contain', background: '#fff' }}
+            />
+        </a>
+    );
+}
+
 function AttachmentsRenderer({ data, schema, config, uischema, visible }: ControlProps) {
     if (visible === false) {return null;}
     const files = (data as AttachmentFile[] | undefined) ?? [];
@@ -98,6 +140,11 @@ function AttachmentsRenderer({ data, schema, config, uischema, visible }: Contro
     const remove = useDeleteAttachment();
     const inputRef = React.useRef<HTMLInputElement | null>(null);
     const view = viewConfigFrom(config);
+    // Thumbnails are for phenotype images only (ZFIN-10635); assay buckets
+    // hold gels, traces and documents and keep their plain list.
+    const thumbnailFor = (f: AttachmentFile) => (owner === 'phenotype' && isPreviewableImage(f)
+        ? <Thumbnail href={attachmentContentUrl(owner, f.id)} filename={f.originalFilename} />
+        : null);
     // Bucket heading, af_kind, picker filter and helper text all ride on the
     // uischema options so one widget can serve every bucket. Read through the
     // typed view of the same object `options` above is read from untyped for
@@ -130,7 +177,10 @@ function AttachmentsRenderer({ data, schema, config, uischema, visible }: Contro
                 ) : (
                     <ul className='list-unstyled mb-0'>
                         {files.map((f) => (
-                            <li key={f.id}>{f.originalFilename}</li>
+                            <li key={f.id} className='d-flex align-items-center mb-2'>
+                                {thumbnailFor(f)}
+                                <span>{f.originalFilename}</span>
+                            </li>
                         ))}
                     </ul>
                 )}
@@ -202,17 +252,20 @@ function AttachmentsRenderer({ data, schema, config, uischema, visible }: Contro
                             key={f.id}
                             className='border rounded p-2 mb-2 d-flex justify-content-between align-items-center'
                         >
-                            <div>
-                                <a
-                                    href={attachmentContentUrl(owner, f.id)}
-                                    target='_blank'
-                                    rel='noopener noreferrer'
-                                >
-                                    {f.originalFilename}
-                                </a>
-                                <span className='text-muted small ml-2'>
-                                    {f.contentType ?? 'unknown'} {fmtSize(f.fileSize)}
-                                </span>
+                            <div className='d-flex align-items-center'>
+                                {thumbnailFor(f)}
+                                <div>
+                                    <a
+                                        href={attachmentContentUrl(owner, f.id)}
+                                        target='_blank'
+                                        rel='noopener noreferrer'
+                                    >
+                                        {f.originalFilename}
+                                    </a>
+                                    <span className='text-muted small ml-2'>
+                                        {f.contentType ?? 'unknown'} {fmtSize(f.fileSize)}
+                                    </span>
+                                </div>
                             </div>
                             <button
                                 type='button'

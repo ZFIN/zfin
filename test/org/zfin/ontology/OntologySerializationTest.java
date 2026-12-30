@@ -185,7 +185,7 @@ public class OntologySerializationTest extends AbstractDatabaseTest {
 
 //        assertEquals(termList.size(), anatomyMap.getAllValues().size());
 
-        assertNotNull(ontologyManager.getTermByName("quality", Ontology.QUALITY));
+        assertNotNull(ontologyManager.getTermByName("characteristic", Ontology.QUALITY));
         assertNotNull(ontologyManager.getTermByName("extra or missing processual parts", Ontology.QUALITY));
 
 //        ontologyManager.initRootOntologyMap(Ontology.QUALITY_PROCESSES,Ontology.QUALITY, "PATO:0001236");
@@ -202,19 +202,19 @@ public class OntologySerializationTest extends AbstractDatabaseTest {
 
         ontologyManager.serializeOntology(Ontology.QUALITY_QUALITIES);
 
-        assertNotNull(ontologyManager.getTermByName("quality", Ontology.QUALITY));
-        assertNull(ontologyManager.getTermByName("quality", Ontology.QUALITY_PROCESSES));
+        assertNotNull(ontologyManager.getTermByName("characteristic", Ontology.QUALITY));
+        assertNull(ontologyManager.getTermByName("characteristic", Ontology.QUALITY_PROCESSES));
         assertNotNull(ontologyManager.getTermByName("extra or missing processual parts", Ontology.QUALITY_PROCESSES));
 
 
-        assertNotNull(ontologyManager.getTermByName("quality", Ontology.QUALITY));
-        assertNull(ontologyManager.getTermByName("quality", Ontology.QUALITY_PROCESSES));
+        assertNotNull(ontologyManager.getTermByName("characteristic", Ontology.QUALITY));
+        assertNull(ontologyManager.getTermByName("characteristic", Ontology.QUALITY_PROCESSES));
         assertNotNull(ontologyManager.getTermByName("extra or missing processual parts", Ontology.QUALITY_PROCESSES));
 
         ontologyManager.deserializeOntology(Ontology.QUALITY_PROCESSES);
 
-        assertNotNull(ontologyManager.getTermByName("quality", Ontology.QUALITY));
-        assertNull(ontologyManager.getTermByName("quality", Ontology.QUALITY_PROCESSES));
+        assertNotNull(ontologyManager.getTermByName("characteristic", Ontology.QUALITY));
+        assertNull(ontologyManager.getTermByName("characteristic", Ontology.QUALITY_PROCESSES));
         assertNotNull(ontologyManager.getTermByName("extra or missing processual parts", Ontology.QUALITY_PROCESSES));
 
     }

@@ -56,6 +56,31 @@ export function leafOf(path: string): string {
 }
 
 /**
+ * DOM ids for a field's input and its row label, unique per entity (ZFIN-10672).
+ *
+ * The ids used to be built from the field name alone ({@code fr-homozygousLethal}),
+ * which is only unique while one form is on the page. With two phenotype cards
+ * open, both cards' radios shared an id and a radio-group name, so clicking
+ * "No" in the second card checked the first card's radio and saved the answer
+ * to the first phenotype. The editor cards carry their entity's recId in the
+ * config (ZIRC-PHEN-3, ZIRC-MUT-1, the submission's ZDB-ID); folding it in
+ * keeps every card's ids apart. Without a recId (tests, a brand-new
+ * submission) the old id is used.
+ */
+export function fieldDomId(config: unknown, fieldName: string): string {
+    return `fr-${fieldName}${recIdSuffix(config)}`;
+}
+
+export function fieldLabelId(config: unknown, fieldName: string): string {
+    return `fr-label-${fieldName}${recIdSuffix(config)}`;
+}
+
+function recIdSuffix(config: unknown): string {
+    const recId = viewConfigFrom(config).recId;
+    return recId ? `-${recId.replace(/[^A-Za-z0-9_-]/g, '_')}` : '';
+}
+
+/**
  * Schema-driven opt-out for the comments icon. A uiSchema Control/Group can
  * set {@code options.comments: false} to hide the icon on that field /
  * section. Default (null/undefined): enabled. Renderers call this with

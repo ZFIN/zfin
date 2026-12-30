@@ -9,7 +9,7 @@ import {
     schemaTypeIs,
 } from '@jsonforms/core';
 import { withJsonFormsControlProps } from '@jsonforms/react';
-import { viewConfigFrom, leafOf, commentsEnabled } from '../useViewConfig';
+import { viewConfigFrom, leafOf, commentsEnabled, fieldDomId, fieldLabelId } from '../useViewConfig';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FieldHistory } from '../../components/FieldHistory';
 import { FieldComments } from '../../components/FieldComments';
@@ -73,8 +73,8 @@ function RowControlRenderer({
     if (visible === false) {return null;}
 
     const fieldName = leafOf(path);
-    const inputId = `fr-${fieldName}`;
-    const labelId = `fr-label-${fieldName}`;
+    const inputId = fieldDomId(config, fieldName);
+    const labelId = fieldLabelId(config, fieldName);
     const opts = ((uischema as { options?: RowOptions } | undefined)?.options) ?? {};
     const { placeholder, helpText, infoHref, suffix, boxSize } = opts;
     // Unknown tokens fall back to full width rather than collapsing the box:

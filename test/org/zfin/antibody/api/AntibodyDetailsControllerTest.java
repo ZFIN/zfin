@@ -7,8 +7,12 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.zfin.AbstractDatabaseTest;
+import org.zfin.antibody.Antibody;
 import org.zfin.antibody.AntibodyAntigenGeneService;
+import org.zfin.antibody.AntibodyService;
+import org.zfin.framework.HibernateUtil;
 import org.zfin.framework.ZfinConfiguration;
+import org.zfin.infrastructure.DataAlias;
 import org.zfin.infrastructure.PublicationAttribution;
 
 import org.zfin.marker.MarkerRelationship;
@@ -19,6 +23,8 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.Assert.*;
+import static org.zfin.repository.RepositoryFactory.getAntibodyRepository;
+import static org.zfin.repository.RepositoryFactory.getMarkerRepository;
 
 @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
 @RunWith(SpringJUnit4ClassRunner.class)
@@ -157,6 +163,25 @@ public class AntibodyDetailsControllerTest extends AbstractDatabaseTest {
         List<String> newAttributionsFetchedAgain = service.getPublicationAttributionsForAntibodyAntigenGeneRelationship(zn5zdbID, "calca");
         assertEquals(1, newAttributionsFetchedAgain.size());
         assertEquals("ZDB-PUB-111110-1", newAttributionsFetchedAgain.get(0));
+    }
+
+    // ZFIN-10691: a rename keeps the old name as a previous name, not the new one
+    @Test
+    public void aRenameKeepsTheOldNameAsAPreviousName() {
+        // zn-5, whose only alias is zn5
+        String zdbID = "ZDB-ATB-081002-19";
+        Antibody antibody = getAntibodyRepository().getAntibodyByID(zdbID);
+        String oldName = antibody.getName();
+        assertNull(getMarkerRepository().getSpecificDataAlias(antibody, oldName));
+
+        AntibodyService.keepNameAsPreviousName(antibody, "ZDB-PUB-110609-15");
+        HibernateUtil.currentSession().flush();
+        HibernateUtil.currentSession().clear();
+
+        antibody = getAntibodyRepository().getAntibodyByID(zdbID);
+        DataAlias previousName = getMarkerRepository().getSpecificDataAlias(antibody, oldName);
+        assertNotNull(previousName);
+        assertEquals("ZDB-PUB-110609-15", previousName.getSinglePublication().getZdbID());
     }
 
 }
