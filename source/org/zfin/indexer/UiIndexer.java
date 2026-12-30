@@ -41,7 +41,7 @@ public abstract class UiIndexer<Entity> extends Thread {
         }
     }
 
-    private String getLogPrefix() {
+    protected String getLogPrefix() {
         return "[" + indexerConfig.getTypeName() + "]";
     }
 
@@ -59,6 +59,10 @@ public abstract class UiIndexer<Entity> extends Thread {
             indexerInfo.setCount(numberOfRecords);
             logIndexerInfo(infoDAO, false);
             helper.addQuickReport(getLogPrefix() + " 0. End");
+        } catch (RunFailedException e) {
+            // ZFIN-10368: not swallowed like the other failures; main() fails the run after the other indexers have run
+            log.error(e.getMessage());
+            throw e;
         } catch (Exception e) {
             e.printStackTrace();
             log.error(e.getMessage());
@@ -75,6 +79,18 @@ public abstract class UiIndexer<Entity> extends Thread {
         List<Entity> output = createInputOutput();
         logIndexerTask(getIndexerTask(IndexerTask.Type.INPUT_OUTPUT), false);
 
+        if (appliesInPlace()) {
+            // ZFIN-10368: bring the tables to the desired state with deletes/updates/inserts
+            // instead of emptying them and saving every entity again (see applyInPlace).
+            // An empty result means the source data is missing, and applying it would delete every row,
+            // so stop before anything is touched.
+            requireNotEmpty(output);
+            logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), true);
+            applyOrRollBack(getLogPrefix(), inPlaceTableNames(), () -> applyInPlace(output), UiIndexer::rollBackCurrentTransaction);
+            logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), false);
+            return output.size();
+        }
+
         logIndexerTask(getIndexerTask(IndexerTask.Type.DELETE), true);
         cleanUiTables();
         logIndexerTask(getIndexerTask(IndexerTask.Type.DELETE), false);
@@ -83,6 +99,90 @@ public abstract class UiIndexer<Entity> extends Thread {
         persistOutput(output);
         logIndexerTask(getIndexerTask(IndexerTask.Type.SAVE), false);
         return output.size();
+    }
+
+    /** The tables an in-place indexer maintains, for the message when its result is empty. */
+    protected String inPlaceTableNames() {
+        return getClass().getSimpleName();
+    }
+
+    /**
+     * ZFIN-10368: an in-place indexer must not apply an empty result. An empty result means the source data is
+     * missing, and applying it would delete every row of the tables, so stop before anything is touched.
+     */
+    protected void requireNotEmpty(List<Entity> desired) {
+        requireNotEmpty(getLogPrefix(), inPlaceTableNames(), desired);
+    }
+
+    static void requireNotEmpty(String logPrefix, String tables, Collection<?> desired) {
+        if (desired.isEmpty()) {
+            throw new EmptyResultException(logPrefix + " the result for " + tables
+                + " is empty; refusing to apply it, the tables are unchanged");
+        }
+    }
+
+    /**
+     * ZFIN-10368: run an in-place apply; if it throws (a statement failed, now also a violation of one of the unique
+     * indexes), roll the transaction back, so the indexers after this one do not reuse an aborted transaction, and
+     * fail the run (ApplyFailedException is not swallowed by runIndex, see runIndexers).
+     */
+    static void applyOrRollBack(String logPrefix, String tables, Runnable apply, Runnable rollback) {
+        try {
+            apply.run();
+        } catch (RuntimeException e) {
+            try {
+                rollback.run();
+            } catch (RuntimeException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+            }
+            throw new ApplyFailedException(logPrefix + " applying the result to " + tables
+                + " failed and was rolled back, the tables are unchanged: " + e.getMessage(), e);
+        }
+    }
+
+    private static void rollBackCurrentTransaction() {
+        if (HibernateUtil.currentSession().getTransaction().isActive()) {
+            HibernateUtil.rollbackTransaction();
+        }
+    }
+
+    /** A failure that makes the run fail (see main) instead of being logged and swallowed. */
+    public static class RunFailedException extends RuntimeException {
+        public RunFailedException(String message) {
+            super(message);
+        }
+
+        public RunFailedException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** Thrown when an in-place indexer's result is empty; makes the run fail (see main). */
+    public static class EmptyResultException extends RunFailedException {
+        public EmptyResultException(String message) {
+            super(message);
+        }
+    }
+
+    /** Thrown when applying an in-place indexer's result failed; the transaction was rolled back. */
+    public static class ApplyFailedException extends RunFailedException {
+        public ApplyFailedException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
+     * Indexers that return true here update their tables in place (applyInPlace) and keep
+     * the surrogate ids and creation dates of rows that did not change. All others keep the
+     * old behaviour: cleanUiTables() followed by persistOutput().
+     */
+    protected boolean appliesInPlace() {
+        return false;
+    }
+
+    /** Apply the desired state to the live tables; only called when appliesInPlace() is true. */
+    protected void applyInPlace(List<Entity> desired) {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " does not apply in place");
     }
 
     private IndexerTask getIndexerTask(IndexerTask.Type type) {
@@ -216,9 +316,21 @@ public abstract class UiIndexer<Entity> extends Thread {
             }
         }
 
+        runIndexers(indexers, argumentSet);
+    }
+
+    /**
+     * Run the indexers named in argumentSet (all of them when it is empty), in order.
+     *
+     * <p>ZFIN-10368: an indexer that refuses an empty result or whose in-place apply failed does not stop the others;
+     * the run ends by throwing, so the Gradle task (createUIIndex, runPhenotypeIndexer), and with it the Jenkins job
+     * and regenPhenotypeMart.sh, fails instead of reporting success. Other failures are logged and swallowed as before.
+     */
+    static void runIndexers(Map<String, UiIndexer<?>> indexers, List<String> argumentSet) {
         IndexerRunDAO indexerRunDAO = new IndexerRunDAO();
         IndexerRun indexerRun = new IndexerRun();
         logRunIndexer(indexerRun, indexerRunDAO, true);
+        List<String> refused = new ArrayList<>();
         boolean isThreadedExecution = false; //is this always false?
         for (String type : indexers.keySet()) {
             if (argumentSet.size() == 0 || argumentSet.contains(type)) {
@@ -227,7 +339,11 @@ public abstract class UiIndexer<Entity> extends Thread {
                 } else {
                     UiIndexer<?> uiIndexer = indexers.get(type);
                     uiIndexer.indexerRun = indexerRun;
-                    uiIndexer.runIndex();
+                    try {
+                        uiIndexer.runIndex();
+                    } catch (RunFailedException e) {
+                        refused.add(e.getMessage());
+                    }
                 }
             } else {
                 log.info("Not Starting indexer: " + type);
@@ -235,6 +351,9 @@ public abstract class UiIndexer<Entity> extends Thread {
         }
         logRunIndexer(indexerRun, indexerRunDAO, false);
 
+        if (!refused.isEmpty()) {
+            throw new RunFailedException("UI indexing failed: " + String.join("; ", refused));
+        }
         log.info("Finished UI Indexing");
     }
 
@@ -247,7 +366,13 @@ public abstract class UiIndexer<Entity> extends Thread {
         }
         HibernateUtil.createTransaction();
         indexerRunDAO.entityManager = HibernateUtil.currentSession();
-        indexerRunDAO.persist(indexerRun);
+        if (isStart) {
+            indexerRunDAO.persist(indexerRun);
+        } else {
+            // merge, not persist: when an indexer's apply was rolled back, the session has been cleared and the run,
+            // saved when the run started, is detached (ZFIN-10368)
+            HibernateUtil.currentSession().merge(indexerRun);
+        }
         HibernateUtil.flushAndCommitCurrentSession();
     }
 
