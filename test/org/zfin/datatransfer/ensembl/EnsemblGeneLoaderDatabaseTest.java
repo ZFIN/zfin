@@ -296,7 +296,7 @@ public class EnsemblGeneLoaderDatabaseTest extends AbstractDatabaseTest {
                                                                   Map<String, Set<String>> genes, List<EnsemblReportRow> report,
                                                                   Map<String, Integer> counts) {
         EnsemblTranscriptDeletion.Plan plan = EnsemblTranscriptLoader.plan(a, Set.of(pub, EnsemblDatabase.OLD_LOAD_PUBLICATION), fasta, genes, Map.of());
-        EnsemblTranscriptLoader.load(a, pub, fasta, genes, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), report, counts, new TreeMap<>(), plan);
+        EnsemblTranscriptLoader.load(a, pub, fasta, genes, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), report, counts, new TreeMap<>(), plan);
         return plan;
     }
 
@@ -350,6 +350,10 @@ public class EnsemblGeneLoaderDatabaseTest extends AbstractDatabaseTest {
             second.put(e[3], Set.of(g.get(0)));
             List<EnsemblReportRow> report = new ArrayList<>();
             Map<String, Integer> counts2 = new TreeMap<>();
+            // the database may already hold orphans from before (the dev database has 10): only a change counts
+            long orphansBefore = count(c, """
+                    select count(*) from zdb_active_data where zactvd_zdb_id like 'ZDB-MREL-%'
+                       and not exists (select 1 from marker_relationship where mrel_zdb_id = zactvd_zdb_id)""");
             EnsemblTranscriptDeletion.Plan plan2 = loadTranscripts(a, pub, fasta, second, report, counts2);
             assertEquals(4, plan2.decisions().size());
             assertEquals("the clean unlinked one and the moved one", 2, plan2.deletions());
@@ -358,7 +362,7 @@ public class EnsemblGeneLoaderDatabaseTest extends AbstractDatabaseTest {
             assertNull("unlinked and clean: deleted", transcriptOf(c, t[0]));
             assertEquals("its marker is gone too", 0, count(c, "select count(*) from marker where mrkr_zdb_id = ?", tscript[0]));
             assertEquals("and the relationship", 0, count(c, "select count(*) from marker_relationship where mrel_mrkr_2_zdb_id = ?", tscript[0]));
-            assertEquals("and the active data of the relationship (no orphan)", 0, count(c, """
+            assertEquals("and the active data of the relationship (no new orphan)", orphansBefore, count(c, """
                     select count(*) from zdb_active_data where zactvd_zdb_id like 'ZDB-MREL-%'
                        and not exists (select 1 from marker_relationship where mrel_zdb_id = zactvd_zdb_id)"""));
             assertEquals("curated by an alias: kept", tscript[1], transcriptOf(c, t[1]));

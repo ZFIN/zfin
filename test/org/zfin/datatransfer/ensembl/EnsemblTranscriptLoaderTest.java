@@ -25,4 +25,13 @@ public class EnsemblTranscriptLoaderTest {
         assertEquals("NO_GENE", h.outcome());
         assertFalse(h.row());
     }
+
+    @Test
+    public void ensdartHeldBecauseOfAManualLinkNamesTheLink() {
+        EnsemblTranscriptLoader.Held h = EnsemblTranscriptLoader.heldOutcome("ENSDARG1", Set.of("ZDB-GENE-1"), "ZDB-GENE-1 by ZDB-GENE-2");
+        assertEquals("BLOCKED_BY_MANUAL_LINK", h.outcome());
+        assertTrue(h.detail().contains("ZDB-GENE-1 by ZDB-GENE-2"));
+        assertTrue(h.detail().contains("needs curator review"));
+        assertTrue(h.row());
+    }
 }

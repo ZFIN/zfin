@@ -19,7 +19,12 @@ public final class EnsemblReleaseCheck {
     /** Other zebrafish assemblies Ensembl publishes that ZFIN has decided not to use. */
     public static final Set<String> IGNORED_ASSEMBLY_NAMES = Set.of("ASM3317019v3", "GRCz11");
 
-    public enum Status {NEW_RELEASE, UNCHANGED, NOT_IN_MANIFEST}
+    /**
+     * {@code OLDER_THAN_PROCESSED}: Ensembl's newest release for the assembly is older than the one ZFIN processed last
+     * (Ensembl withdrew a release, or species.json was served from a stale mirror); the load refuses it rather than
+     * move the database back to older data.
+     */
+    public enum Status {NEW_RELEASE, UNCHANGED, NOT_IN_MANIFEST, OLDER_THAN_PROCESSED}
 
     /** @param lastLoaded the release processed last, or null if never */
     public record AssemblyCheck(String assembly, String accession, Status status, String latest, String lastLoaded,
@@ -61,6 +66,8 @@ public final class EnsemblReleaseCheck {
                 checks.add(new AssemblyCheck(t.getKey(), accession, Status.NOT_IN_MANIFEST, null, last, null));
             } else if (last == null || newest.release().compareTo(last) > 0) {
                 checks.add(new AssemblyCheck(t.getKey(), accession, Status.NEW_RELEASE, newest.release(), last, newest));
+            } else if (newest.release().compareTo(last) < 0) {
+                checks.add(new AssemblyCheck(t.getKey(), accession, Status.OLDER_THAN_PROCESSED, newest.release(), last, newest));
             } else {
                 checks.add(new AssemblyCheck(t.getKey(), accession, Status.UNCHANGED, newest.release(), last, newest));
             }

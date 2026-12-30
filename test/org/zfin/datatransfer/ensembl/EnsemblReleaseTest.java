@@ -71,6 +71,14 @@ public class EnsemblReleaseTest {
         assertEquals("GRCz11 is ignored, GRCz14 is reported as untracked", List.of("GRCz14 (GCA_099999999.1)"), r.untracked());
     }
 
+    @Test
+    public void aNewestReleaseOlderThanTheLastProcessedIsRefusedNotUnchanged() throws IOException {
+        Map<String, String> tracked = Map.of("GRCz12ab", "GCF_052040795.1_GRCz12ab");
+        EnsemblReleaseCheck.Result r = EnsemblReleaseCheck.check(manifest(), tracked, Map.of("GRCz12ab", "2099_01"));
+        assertEquals(Status.OLDER_THAN_PROCESSED, r.checks().get(0).status());
+        assertFalse(r.anyNewRelease());
+    }
+
     // ------------------------------------------------------- UniProt definitions
 
     @Test

@@ -73,11 +73,66 @@ public class EnsemblGeneMatcherTest {
             return this;
         }
 
-        Result run() {
-            return EnsemblGeneMatcher.match(new Input("z12ab", biotypes, xref, xrefUniprot,
+        Input input() {
+            return new Input("z12ab", biotypes, xref, xrefUniprot,
                     new NcbiEnsemblEvidence(ncbi, build55Only, "test"), bridge, bridgeConflicts, genes, replaced,
-                    zfinNcbi, zfinUniprot, zfinZ11, links, Set.of(MANAGED)));
+                    zfinNcbi, zfinUniprot, zfinZ11, links, Set.of(MANAGED));
         }
+
+        Result run() {
+            return EnsemblGeneMatcher.match(input());
+        }
+
+        /** The report rows the run would list for this fixture. */
+        List<EnsemblReportRow> rows() {
+            EnsemblLoadReport.AssemblyRun run = new EnsemblLoadReport.AssemblyRun();
+            run.assembly = "z12ab";
+            run.input = input();
+            run.result = EnsemblGeneMatcher.match(run.input);
+            EnsemblLoadReport.addGeneRows(run);
+            return run.rows;
+        }
+    }
+
+    private static EnsemblReportRow row(List<EnsemblReportRow> rows, String outcome) {
+        List<EnsemblReportRow> found = rows.stream().filter(r -> r.outcome().equals(outcome)).toList();
+        assertEquals(outcome + " rows in " + rows, 1, found.size());
+        return found.get(0);
+    }
+
+    @Test
+    public void unconfirmedManualLinkHasAReportRowForCuratorReview() {
+        List<EnsemblReportRow> rows = new Fixture().gene("ZDB-GENE-1", "GENE").link("ENSDARG1", "ZDB-GENE-1", CURATION).rows();
+        EnsemblReportRow r = row(rows, "MANUAL_LINK_UNCONFIRMED");
+        assertTrue(r.detail(), r.detail().contains("needs curator review"));
+        assertTrue(r.detail(), r.detail().contains("no evidence for or against"));
+        assertEquals(1, rows.size());   // nothing was removed: no second row
+    }
+
+    @Test
+    public void mixedLinkWithNoEvidenceSaysTheLoadAttributionWasRemovedAndTheManualKept() {
+        List<EnsemblReportRow> rows = new Fixture().gene("ZDB-GENE-1", "GENE").link("ENSDARG1", "ZDB-GENE-1", MANAGED, CURATION).rows();
+        assertTrue(row(rows, "MANUAL_LINK_UNCONFIRMED").detail().contains("the load's attribution was removed and the manual attribution kept"));
+        assertTrue(row(rows, "LOAD_ATTRIBUTION_REMOVED").detail().contains("manual attribution kept"));
+    }
+
+    @Test
+    public void mixedLinkContradictedByNcbiSaysTheLoadAttributionWasRemovedAndTheManualKept() {
+        List<EnsemblReportRow> rows = new Fixture().gene("ZDB-GENE-1", "GENE").ncbiPair("ZDB-GENE-1", "1", "ENSDARG2")
+                .link("ENSDARG1", "ZDB-GENE-1", MANAGED, CURATION).rows();
+        EnsemblReportRow r = row(rows, "MANUAL_LINK_DISAGREES");
+        assertTrue(r.detail(), r.detail().contains("needs curator review"));
+        assertTrue(r.detail(), r.detail().contains("the load's attribution was removed and the manual attribution kept"));
+        row(rows, "LOAD_ATTRIBUTION_REMOVED");
+    }
+
+    @Test
+    public void manualOnlyLinkContradictedIsKeptWithoutARemovalWording() {
+        List<EnsemblReportRow> rows = new Fixture().gene("ZDB-GENE-1", "GENE").ncbiPair("ZDB-GENE-1", "1", "ENSDARG2")
+                .link("ENSDARG1", "ZDB-GENE-1", CURATION).rows();
+        EnsemblReportRow r = row(rows, "MANUAL_LINK_DISAGREES");
+        assertTrue(r.detail().contains("needs curator review"));
+        assertFalse(r.detail().contains("was removed"));
     }
 
     private static PairResult pair(Result r, String zdb, String ensdarg) {

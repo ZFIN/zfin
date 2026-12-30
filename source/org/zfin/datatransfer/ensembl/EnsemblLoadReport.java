@@ -77,17 +77,22 @@ final class EnsemblLoadReport {
         }
         for (LinkResult l : r.links()) {
             String s = sym.getOrDefault(l.zdbId(), "");
+            String attributions = "attributions " + String.join("|", l.attributions());
+            String removal = l.action() == Action.REMOVE_LOAD_ATTRIBUTION
+                    ? "; the load's attribution was removed and the manual attribution kept (" + l.reason() + ")" : "";
             switch (l.outcome()) {
                 case REMOVED -> run.rows.add(new EnsemblReportRow(a, "gene", "REMOVED_" + l.reason(), l.zdbId(), s, l.ensdarg(), "",
-                        "owned link removed; attributions " + String.join("|", l.attributions())));
+                        "owned link removed; " + attributions));
                 case MANUAL_LINK_DISAGREES -> run.rows.add(new EnsemblReportRow(a, "gene", "MANUAL_LINK_DISAGREES", l.zdbId(), s, l.ensdarg(), "",
-                        "manual link kept; disagrees: " + String.join(", ", l.disagreeing()) + "; attributions " + String.join("|", l.attributions())));
+                        "needs curator review: manual link kept; disagrees: " + String.join(", ", l.disagreeing()) + removal + "; " + attributions));
+                case MANUAL_LINK_UNCONFIRMED -> run.rows.add(new EnsemblReportRow(a, "gene", "MANUAL_LINK_UNCONFIRMED", l.zdbId(), s, l.ensdarg(), "",
+                        "needs curator review: manual link kept; no evidence for or against it" + removal + "; " + attributions));
                 default -> {
-                    if (l.action() == Action.REMOVE_LOAD_ATTRIBUTION) {
-                        run.rows.add(new EnsemblReportRow(a, "gene", "LOAD_ATTRIBUTION_REMOVED", l.zdbId(), s, l.ensdarg(), "",
-                                "link kept (manual attribution); the load's attribution removed: " + l.reason()));
-                    }
                 }
+            }
+            if (l.action() == Action.REMOVE_LOAD_ATTRIBUTION) {
+                run.rows.add(new EnsemblReportRow(a, "gene", "LOAD_ATTRIBUTION_REMOVED", l.zdbId(), s, l.ensdarg(), "",
+                        "link kept (manual attribution kept); the load's attribution removed: " + l.reason()));
             }
         }
         for (BridgeConflict b : r.bridgeConflicts()) {
@@ -266,17 +271,17 @@ final class EnsemblLoadReport {
             case "LOADED_NEW" -> "New link: NCBI, Ensembl's xref and UniProt agree or are silent, types fit.";
             case "LOADED_Z11_BRIDGE" -> "New link for a gene with no NCBI Gene ID, through the GRCz11 ENSDARG and the z11 to z12 mapping (built from the frozen NCBI history and ZFIN's links).";
             case "ALREADY_LOADED", "KEPT_Z11_BRIDGE" -> "Existing link the load owns that is still supported.";
-            case "MANUAL_LINK_CONFIRMED" -> "Manually added link that everything confirms; the load's attribution is added (summary count only). Its transcripts load under the gene, as for every manually attributed link.";
-            case "MANUAL_LINK_DISAGREES" -> "Manually added link that NCBI or the xref disagrees with. It stays and its transcripts load (every manually attributed link keeps its transcripts, whatever the evidence). Check it.";
-            case "MANUAL_LINK_UNCONFIRMED" -> "Manually added link that nothing confirms or contradicts. It stays and its transcripts load, as for every manually attributed link.";
+            case "MANUAL_LINK_CONFIRMED" -> "Manually added link that everything confirms; the load's attribution is added (summary count only). Its transcripts load under the gene, as for every manually attributed link. Needs curator review.";
+            case "MANUAL_LINK_DISAGREES" -> "Manually added link that NCBI or the xref disagrees with. It stays and its transcripts load (every manually attributed link keeps its transcripts, whatever the evidence). Needs curator review.";
+            case "MANUAL_LINK_UNCONFIRMED" -> "Manually added link that nothing confirms or contradicts. It stays and its transcripts load, as for every manually attributed link. Needs curator review.";
             case "ONE_TO_N", "N_TO_ONE", "N_TO_M" -> "Not loaded: the candidate is not 1:1 (a gene with several ENSDARGs, an ENSDARG with several genes, or both).";
             case "XREF_CONFLICT" -> "Not loaded: Ensembl's own xref names a different ZFIN gene. An existing owned link is removed.";
             case "UNIPROT_CONFLICT" -> "Not loaded: a UniProt accession Ensembl lists for the ENSDARG is on a ZFIN gene other than the candidate. An existing owned link is removed.";
             case "TYPE_MISMATCH", "UNMAPPED_GENE_BIOTYPE" -> "Not loaded: the Ensembl gene biotype does not fit the ZFIN gene type (type table under curator review).";
-            case "BLOCKED_BY_MANUAL_LINK" -> "Not loaded: a manual link for the same gene or ENSDARG wins. An existing owned link is removed.";
+            case "BLOCKED_BY_MANUAL_LINK" -> "Not loaded: a manual link for the same gene or ENSDARG wins. An existing owned link is removed. On a transcript row: the new transcript of such a gene is held; the detail names the link; needs curator review.";
             case "NCBI_BUILD55_ONLY" -> "The evidence for this pair is in NCBI build 55 only (frozen GRCz12tu evidence); NCBI dropped it by build 56.";
             case "Z11_BRIDGE_CONFLICT" -> "A z11 to z12 mapping row flagged as conflicting for a gene with no NCBI Gene ID: not evidence.";
-            case "LOAD_ATTRIBUTION_REMOVED" -> "The link also has a manual attribution, so it stays; only the load's attribution was removed.";
+            case "LOAD_ATTRIBUTION_REMOVED" -> "The link also has a manual attribution, so it stays; only the load's attribution was removed and the manual attribution kept.";
             case "TYPE_NOTICE" -> "Transcript loaded; its type differs from its gene's type.";
             case "TYPE_WARNING" -> "Transcript loaded; its type is unusual for its gene's type. Check it.";
             case "TRANSCRIPT_DELETED_ENSDARG_UNLINKED" -> "Existing transcript deleted (its gene-produces-transcript relationship, its Ensembl_Trans link and the marker): its ENSDARG has no gene this run (the link was removed, or the matcher rejected it). Only a transcript the load created and nobody has curated is deleted.";

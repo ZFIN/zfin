@@ -62,8 +62,20 @@ final class EnsemblTranscriptLoader {
      * (An existing transcript is not decided here: see {@link EnsemblTranscriptDeletion}.)
      */
     static Held heldOutcome(String ensdarg, Set<String> held) {
+        return heldOutcome(ensdarg, held, null);
+    }
+
+    /**
+     * @param blockedBy what blocked the gene when the matcher held it for a manual link (the link's gene or ENSDARG), or null:
+     *                  the outcome is then {@code BLOCKED_BY_MANUAL_LINK} and names the link
+     */
+    static Held heldOutcome(String ensdarg, Set<String> held, String blockedBy) {
         if (held.isEmpty()) {
             return new Held("NO_GENE", "", "", false);
+        }
+        if (blockedBy != null) {
+            return new Held("BLOCKED_BY_MANUAL_LINK", String.join(" ", held),
+                    "the gene is blocked by a manual link (" + blockedBy + "), so the transcript of " + ensdarg + " is held; needs curator review", true);
         }
         return new Held("GENE_NOT_LOADED", String.join(" ", held),
                 "the matcher did not match " + ensdarg + " to a gene, so its transcript is held", true);
@@ -150,6 +162,7 @@ final class EnsemblTranscriptLoader {
     /**
      * @param genesByEnsdarg ENSDARG to the genes whose transcripts load (after the gene load)
      * @param heldGenes      ENSDARG to the genes the matcher considered and rejected
+     * @param blockedByManual ENSDARG to the manual link(s) that blocked its held gene(s)
      * @param removedLinkNotes ENSDARG to the gene(s) whose owned link to it this run removed, with the reason
      * @param geneTypes      ZFIN marker type by gene ZDB ID
      * @param symbols        gene symbol by ZDB ID
@@ -158,7 +171,7 @@ final class EnsemblTranscriptLoader {
      */
     static void load(EnsemblDatabase.AssemblyInfo assembly, String attributionPub,
                      EnsemblTranscriptFastaFile fasta, Map<String, Set<String>> genesByEnsdarg,
-                     Map<String, Set<String>> heldGenes, Map<String, String> removedLinkNotes, Map<String, String> geneTypes, Map<String, String> symbols,
+                     Map<String, Set<String>> heldGenes, Map<String, String> blockedByManual, Map<String, String> removedLinkNotes, Map<String, String> geneTypes, Map<String, String> symbols,
                      Map<String, String> biotypeOverrides, List<EnsemblReportRow> report, Map<String, Integer> counts,
                      Map<String, Integer> unmappedBiotypes, EnsemblTranscriptDeletion.Plan plan) {
         Session session = HibernateUtil.currentSession();
@@ -221,7 +234,7 @@ final class EnsemblTranscriptLoader {
                     }
                     continue;
                 }
-                Held h = heldOutcome(e.ensdarg(), heldGenes.getOrDefault(e.ensdarg(), Set.of()));
+                Held h = heldOutcome(e.ensdarg(), heldGenes.getOrDefault(e.ensdarg(), Set.of()), blockedByManual.get(e.ensdarg()));
                 count(counts, h.outcome());
                 if (h.row()) {
                     report.add(new EnsemblReportRow(asm, "transcript", h.outcome(), h.gene(), symbols.getOrDefault(h.gene().split(" ")[0], ""),

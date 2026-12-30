@@ -135,6 +135,24 @@ final class EnsemblDatabase {
                 .uniqueResult();
     }
 
+    /**
+     * The count of ZFIN genes in the assembly's xref at its last real run (from the notes of that file's load_file_log row,
+     * see {@link EnsemblXrefGuard}), or null when there is none or it predates the count.
+     */
+    static Integer lastXrefZfinGenes(String accession, String assemblyCode) {
+        String notes = HibernateUtil.currentSession().createQuery("""
+                        select l.notes from LoadFileLog l
+                         where l.loadName = :name and l.processedDate is not null and l.source like :folder
+                           and l.filename = :file
+                         order by l.lfl_id desc""", String.class)
+                .setParameter("name", LOAD_NAME)
+                .setParameter("folder", folderPattern(accession))
+                .setParameter("file", assemblyCode + ".xref.tsv.gz")
+                .setMaxResults(1)
+                .uniqueResult();
+        return EnsemblXrefGuard.parseCount(notes);
+    }
+
     /** {@code GCA_052040795.1} to a LIKE pattern for its folder: {@code %/GCA/052/040/795/1/ensembl/%}. */
     static String folderPattern(String accession) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("GCA_(\\d{3})(\\d{3})(\\d{3})\\.(\\d+)").matcher(accession);

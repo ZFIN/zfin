@@ -165,6 +165,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         List<EnsemblDatabase.AssemblyInfo> tracked = new ArrayList<>();
         EnsemblDatabase.Publications[] pubs = new EnsemblDatabase.Publications[1];
         Map<String, String> lastLoaded = new TreeMap<>();
+        Map<String, Integer> previousXrefGenes = new TreeMap<>();
         Map<String, EnsemblOverview.Slice> overviewBefore = new TreeMap<>(), overviewProjected = new TreeMap<>();
         Z11Z12Mapping[] mappingHolder = new Z11Z12Mapping[1];
         try {
@@ -186,6 +187,10 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 String last = accession == null ? null : EnsemblDatabase.lastRelease(accession);
                 if (last != null) {
                     lastLoaded.put(a.name(), last);
+                }
+                Integer xrefGenes = accession == null ? null : EnsemblDatabase.lastXrefZfinGenes(accession, a.code());
+                if (xrefGenes != null) {
+                    previousXrefGenes.put(a.name(), xrefGenes);
                 }
             }
         } finally {
@@ -218,6 +223,7 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         }
 
         NcbiEnsemblEvidence g2e = null;
+        Path g2ePath = null;
         NcbiEnsemblEvidence frozen = null;
         Z11Z12Mapping mapping = mappingHolder[0];
         List<String> frozenLines = new ArrayList<>();
@@ -234,12 +240,20 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                 complete = false;
                 continue;
             }
+            if (c.status() == Status.OLDER_THAN_PROCESSED) {
+                run.status = "SKIPPED";
+                run.note = "Refused: Ensembl's newest release for " + c.assembly() + " is " + c.latest() + ", older than " + c.lastLoaded()
+                        + ", the release already processed. The load does not move to an older release.";
+                complete = false;
+                continue;
+            }
             EnsemblDatabase.AssemblyInfo assembly = tracked.stream().filter(a -> a.name().equals(c.assembly())).findFirst().orElseThrow();
             try {
                 // steps 1 and 2: files
                 Path xrefFile = fetch(c, assembly, "xref.tsv.gz", c.release().xrefPath());
                 Path cdnaFile = fetch(c, assembly, "cdna.fa.bgz", c.release().cdnaPath());
                 EnsemblXrefFile xref = EnsemblXrefFile.read(xrefFile);
+                EnsemblXrefGuard.check(assembly.name(), xref.ensdargCount(), previousXrefGenes.get(assembly.name()));
                 EnsemblTranscriptFastaFile fasta = EnsemblTranscriptFastaFile.read(cdnaFile);
                 if (fasta.entries().isEmpty()) {
                     throw new IllegalStateException(cdnaFile + " has no usable transcripts");
@@ -256,7 +270,8 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
                     evidence = frozen;
                 } else {
                     if (g2e == null) {
-                        g2e = Gene2EnsemblFile.read(gene2ensembl(), Gene2EnsemblFile.ZEBRAFISH_TAXON);
+                        g2ePath = gene2ensembl();
+                        g2e = Gene2EnsemblFile.read(g2ePath, Gene2EnsemblFile.ZEBRAFISH_TAXON);
                     }
                     evidence = g2e;
                 }
@@ -309,6 +324,16 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         EnsemblLoadReport.RunInfo full = new EnsemblLoadReport.RunInfo(info[0].dryRun(), info[0].runMode(), info[0].maxRemovals(),
                 info[0].publication(), info[0].managed(), info[0].releaseLines(), info[0].untracked(), frozenLines, info[0].ncbiEvidence(),
                 unmappedBiotypes);
+        if (!dryRun && g2e != null && runs.stream().anyMatch(r -> r.status.equals("LOADED"))) {
+            session.beginTransaction();
+            try {
+                recordGene2Ensembl(g2ePath);
+                session.getTransaction().commit();
+            } catch (RuntimeException e) {
+                session.getTransaction().rollback();
+                throw e;
+            }
+        }
         Map<String, EnsemblOverview.Slice> after = new TreeMap<>(overviewBefore);   // aborted, skipped and failed assemblies: unchanged
         if (dryRun) {
             after.putAll(overviewProjected);
@@ -376,9 +401,13 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
 
         // step 6: transcripts of the genes that carry an ENSDARG, held where the matcher rejected the gene
         Map<String, Set<String>> held = new TreeMap<>();
+        Map<String, String> blockedByManual = new TreeMap<>();
         for (PairResult p : result.pairs()) {
             if (!loaded.containsKey(p.ensdarg())) {
                 held.computeIfAbsent(p.ensdarg(), k -> new TreeSet<>()).add(p.zdbId());
+                if (p.outcome() == EnsemblGeneMatcher.PairOutcome.BLOCKED_BY_MANUAL_LINK) {
+                    blockedByManual.merge(p.ensdarg(), p.zdbId() + " by " + p.blockedBy(), (x, y) -> x + ", " + y);
+                }
             }
         }
         Map<String, String> removedNotes = new TreeMap<>();
@@ -392,11 +421,11 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
             types.put(k, g.type());
             symbols.put(k, g.symbol());
         });
-        EnsemblTranscriptLoader.load(assembly, pubs.attribution(), fasta, loaded, held, removedNotes, types, symbols, biotypeOverrides,
+        EnsemblTranscriptLoader.load(assembly, pubs.attribution(), fasta, loaded, held, blockedByManual, removedNotes, types, symbols, biotypeOverrides,
                 run.rows, run.transcriptCounts, unmappedBiotypes, plan);
         run.byGene = EnsemblByGene.rows(run.assembly, input, result, xref);
         if (!dryRun) {
-            record(assembly, check, xrefFile, run.assembly + " xref", check.release().xrefPath());
+            record(assembly, check, xrefFile, EnsemblXrefGuard.notes(run.assembly, xref.ensdargCount()), check.release().xrefPath());
             record(assembly, check, cdnaFile, run.assembly + ", " + fasta.entries().size() + " transcripts", check.release().cdnaPath());
         }
     }
@@ -641,8 +670,21 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
 
     /** Step 8: logs the file against the load's load_file, so the release counts as processed once this transaction commits. */
     private void record(EnsemblDatabase.AssemblyInfo assembly, AssemblyCheck check, Path file, String notes, String relativePath) {
+        recordFile(file, base(relativePath), check.release().release(), notes, new java.util.Date());
+    }
+
+    /**
+     * gene2ensembl is logged like the Ensembl files: its source URL, md5, size and the date NCBI gave it (the download
+     * stamps the local copy with the server's Last-Modified). It has no release; the log row's date is the NCBI file date.
+     */
+    private void recordGene2Ensembl(Path file) {
+        String source = gene2ensemblFile != null ? file.toUri().toString() : GENE2ENSEMBL_URL;
+        recordFile(file, source, null, "gene2ensembl, NCBI file date " + new java.util.Date(file.toFile().lastModified()).toInstant()
+                + ", taxon " + Gene2EnsemblFile.ZEBRAFISH_TAXON, new java.util.Date(file.toFile().lastModified()));
+    }
+
+    private void recordFile(Path file, String source, String release, String notes, java.util.Date fileDate) {
         Session session = HibernateUtil.currentSession();
-        String source = base(relativePath);
         Load load = session.createQuery("from Load where name = :name", Load.class).setParameter("name", EnsemblDatabase.LOAD_NAME).uniqueResult();
         LoadFile loadFile = session.createQuery("from LoadFile where load = :load and source = :source", LoadFile.class)
                 .setParameter("load", load).setParameter("source", source).uniqueResult();
@@ -656,12 +698,12 @@ public class EnsemblLoadTask extends AbstractScriptWrapper {
         log.setLoadName(EnsemblDatabase.LOAD_NAME);
         log.setFilename(file.getFileName().toString());
         log.setSource(source);
-        log.setDate(new java.util.Date());
+        log.setDate(fileDate);
         log.setSize(file.toFile().length());
         log.setMd5(md5Quiet(file));
         log.setPath(file.toAbsolutePath().toString());
         log.setDownloadDate(new java.util.Date());
-        log.setReleaseNumber(check.release().release());
+        log.setReleaseNumber(release);
         log.setNotes(notes + (dryRun ? "" : ", processed"));
         log.setProcessedDate(new java.util.Date());
         log.setLoadFile(loadFile);
