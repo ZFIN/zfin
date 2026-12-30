@@ -1,8 +1,11 @@
 package org.zfin.mutant.presentation;
 
 import org.junit.Test;
+import org.zfin.expression.Figure;
+import org.zfin.expression.FigureFigure;
 import org.zfin.mutant.PhenotypeStatementWarehouse;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -83,8 +86,11 @@ public class ChebiPhenotypeDisplayTest {
             Object actual = field.get(copy);
             if (expected instanceof Object[]) {
                 assertArrayEquals("field " + field.getName() + " was not copied", (Object[]) expected, (Object[]) actual);
-            } else {
+            } else if (field.getType().isPrimitive() || expected instanceof String || expected instanceof Boolean) {
                 assertEquals("field " + field.getName() + " was not copied", expected, actual);
+            } else {
+                // entities override equals() with ZDB-ID logic that a blank instance can't answer: identity is what we mean
+                assertSame("field " + field.getName() + " was not copied", expected, actual);
             }
         }
     }
@@ -97,7 +103,11 @@ public class ChebiPhenotypeDisplayTest {
         if (type == String.class) return "value" + n;
         if (type == String[].class) return new String[]{"a" + n, "b" + n};
         if (type == List.class) return new ArrayList<>(List.of(new PhenotypeStatementWarehouse()));
-        // entities (Fish, Figure, Publication, Experiment, GenericTerm ...; some are abstract): a mock will do, compared by identity
-        return org.mockito.Mockito.mock(type);
+        // entities (Fish, Figure, Publication, Experiment, GenericTerm ...): real instances, compared by identity.
+        // No class mocking: Mockito/Byte Buddy cannot mock concrete classes on Java 25.
+        if (Figure.class.isAssignableFrom(type)) return new FigureFigure(); // Figure is abstract
+        Constructor<?> constructor = type.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        return constructor.newInstance();
     }
 }
