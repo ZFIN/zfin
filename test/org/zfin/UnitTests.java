@@ -43,6 +43,7 @@ import org.zfin.infrastructure.SerializationTests;
 import org.zfin.infrastructure.TrieMapTest;
 import org.zfin.infrastructure.ant.PublicationAuthorFormatReportTaskTest;
 import org.zfin.infrastructure.ant.ReportConfigurationTest;
+import org.zfin.mapping.GenomeLocationUrlTest;
 import org.zfin.marker.MergeMarkerUnitTest;
 import org.zfin.marker.presentation.DbLinkDisplayComparatorTest;
 import org.zfin.marker.presentation.MarkerPresentationTest;
@@ -117,6 +118,7 @@ import org.zfin.util.*;
         FileUtilTest.class,
         FunctionsTest.class,
         GenericTermTest.class,
+        GenomeLocationUrlTest.class,
         GwtStringUtilsTest.class,
         HighlighterTest.class,
         HighlightUtilTest.class,

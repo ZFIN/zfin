@@ -25,18 +25,6 @@ fi
 
 echo "done with runchromosomemart on $DB_NAME"
 
-# Drop UCSCStartEndLoader rows whose accession isn't in UCSC's danRer11 refGene
-# track (those would 404 on the mapping detail page).
-chmod +x "$ROOT_PATH/server_apps/DB_maintenance/warehouse/chromosomeMartPostgres/pruneUcscLinks.sh"
-"$ROOT_PATH/server_apps/DB_maintenance/warehouse/chromosomeMartPostgres/pruneUcscLinks.sh"
-
-if [ $? -ne 0 ]; then
-  echo "UCSC link prune failed"
-  exit 1
-fi
-
-echo "done pruning UCSC links"
-
 # Run the validation tests via Ant
 cd "$SOURCEROOT" || exit 1
 echo "cd'd to $SOURCEROOT"
