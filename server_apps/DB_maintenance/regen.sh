@@ -18,6 +18,9 @@ echo 'select regen_anatomy_counts();' | ${PGBINDIR}/psql -v ON_ERROR_STOP=1 ${DB
 echo "Starting regen_expression_term_fast_search at `date`"
 echo 'select regen_expression_term_fast_search();' | ${PGBINDIR}/psql -v ON_ERROR_STOP=1 ${DBNAME}
 
+echo "Starting regen_feature_term_fast_search at `date`"
+echo 'select regen_feature_term_fast_search();' | ${PGBINDIR}/psql -v ON_ERROR_STOP=1 ${DBNAME}
+
 echo "Starting regen_clean_expression at `date`"
 echo 'select regen_clean_expression();' | ${PGBINDIR}/psql -v ON_ERROR_STOP=1 ${DBNAME}
 
