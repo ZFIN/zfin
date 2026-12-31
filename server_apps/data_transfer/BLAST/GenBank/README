@@ -1,74 +1,37 @@
-Progression of files:
---------------------------------------------------
-All files downloaded to: 
-$BLASTSERVER_FASTA_FILE_PATH/fasta/GB/
-(script itself creates and manages this directory).
+Rebuilds the gbk_* blast databases from the current GenBank release.
+Jenkins job: Regenerate-GenBank-BlastDBs_w
 
-Blastdbs and log files generated in:
-/tmp  and (depending on mode)
-$BLASTSERVER_FASTA_FILE_PATH/fasta/GenBank
+Run it
+------
+  ./processGenBank.sh
 
-Blastdbs moved to:
-$BLASTSERVER_BLAST_DATABASE_PATH/Current
+  1. downloadGenBank.sh  Downloads the est, gss, htc, htg, sts, pri, rod and vrt
+                         divisions (about 1550 files, 600 GB compressed), four at
+                         a time. gb2fa.pl keeps the human, mouse and zebrafish
+                         sequences and the download is deleted.
+  2. convertGenBank.sh   Formats the 12 databases with xdformat and checks that
+                         sequences can be retrieved by accession.
+  3. pushGenBank.sh      Compares the new databases with the current ones, backs
+                         the current ones up and swaps the new ones in.
 
---------------------------------------------------
-Usage (from your checkout directory):
---------------------------------------------------
+Any failure stops the run before the live databases are touched. Running it again
+continues with the files that are still missing.
 
-./processGenBank.sh : runs throu all targets in the proper order.  Downloads
-files, processes them, converts them to blast db files and pushes the 
-blast files to the production area of blast files.
+GenBank has a release about every two months. If the current one is already
+published (/opt/zfin/blastdb/genbank.release), the run ends without doing anything.
 
-./revertGenBank.sh : more complicated than the other revert scripts.  Because
-there are so many files and dbs are so large, we have to move the symlink 
-from /Current to /Backup, and then cp the files around.  Best not to
-revert too often, or move the files manually, if you only need a small set.
+Undo
+----
+  ./revertGenBank.sh     Puts /opt/zfin/blastdb/Backup/gbk_* back in place. The
+                         release stays marked as published, so the next run waits
+                         for a newer one, unless GENBANK_FORCE=1 is set.
 
-./downloadGenBank.sh : downloads many, many, many files (almost 75G of files
-just for the EST division of GenBank), from almost all divisions of 
-GenBank.  Just downloading the EST files takes 14 hours.  
-Unzipping just 1/3 of these files takes 3 hours, parsing just 1/3
-of these files takes 4 hours, doing the rest of the processing takes a long, 
-long time too.  
-
-./convertGenBank.sh : takes each file and runs it through gb2fa.pl
-parsing just 1/3 of these files takes 4 hours, doing the rest of the 
-processing takes a long, long time too.
-  
-./pushGenBank.sh : pushes blastdb files from building dir to 
-$BLASTSERVER_BLAST_DATABASE_PATH/Current/ by moving symlinks around.
-
-
---------------------------------------------------
-Files created:
---------------------------------------------------
-$BLASTSERVER_FASTA_FILE_PATH/fasta/GenBank/*
-$BLASTSERVER_FASTA_FILE_PATH/fasta/GB/*
-$BLASTSERVER_FASTA_FILE_PATH/fasta/GB_daily/*
-
-
---------------------------------------------------
-Blast dbs created in the filesystem:
---------------------------------------------------
-$BLASTSERVER_BLAST_DATABASE_PATH/Current/gbk_*.x*
-
-
---------------------------------------------------
-informixdb.blast_database row:
---------------------------------------------------
-blastdb_abbrev like gbk*
-
-
-------------------------------------------------------------
-Download info: 
-------------------------------------------------------------
-
-	 time: at least 24 hours, and at least 150 G
-	 content: many, many files for a full GB release; also many
-	 	  divisions.
-		  
-------------------------------------------------------------
-Remaining Higgly-Piggly-ness:
-------------------------------------------------------------
-Can be called in update mode and in fullRelease mode 
-from two different scripts.  Can be called weekly and daily.
+Settings (environment variables, defaults in config.sh)
+-------------------------------------------------------
+  GENBANK_WORK_DIR       Work files, /opt/zfin/blastdb/genbank_work
+  GENBANK_MIN_FREE_GB    Free space required there before downloading, 200
+  GENBANK_JOBS           Files downloaded and parsed at the same time, 4
+  GENBANK_MIN_PERCENT    A database may not shrink below this share of the
+                         current one, 95
+  GENBANK_ALLOW_SMALLER  Databases exempt from that, e.g. "gbk_zf_rna gbk_htg_zf"
+  GENBANK_FORCE          Set to 1 to rebuild a release that is already published
