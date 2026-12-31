@@ -5,13 +5,11 @@ package org.zfin.sequence.gff;
 import au.com.bytecode.opencsv.CSVWriter;
 import lombok.extern.log4j.Log4j2;
 import org.apache.commons.io.FileUtils;
-import org.apache.logging.log4j.Level;
 import org.hibernate.SessionFactory;
 import org.zfin.framework.HibernateSessionCreator;
 import org.zfin.framework.HibernateUtil;
 import org.zfin.framework.api.Pagination;
 import org.zfin.mapping.GenomeLocation;
-import org.zfin.mapping.MarkerGenomeLocation;
 import org.zfin.properties.ZfinProperties;
 import org.zfin.sequence.DBLink;
 import org.zfin.sequence.MarkerDBLink;
@@ -23,7 +21,6 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static org.zfin.repository.RepositoryFactory.getMarkerRepository;
 import static org.zfin.repository.RepositoryFactory.getSequenceRepository;
 
 @Log4j2
@@ -38,7 +35,8 @@ public class Gff3Writer {
         "##species https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=7955");
 
     Gff3NcbiDAO dao = new Gff3NcbiDAO();
-    Gff3NcbiAttributesDAO pairDo = new Gff3NcbiAttributesDAO();
+    // gff_pk_id -> ZFIN gene. Loaded once per run, so both files are written from the same db_link state.
+    private Map<Long, String> geneZdbIds;
 
     public static void main(String[] args) {
         init();
@@ -51,6 +49,7 @@ public class Gff3Writer {
     public void start() {
         try {
             ReportBuilder builder = prepareReports();
+            geneZdbIds = dao.getGeneZdbIdsByRecordId();
             createZfinGeneFile();
             createRefSeqFile();
             createReport(builder);
@@ -78,7 +77,6 @@ public class Gff3Writer {
     private void createZfinGeneFile() throws IOException {
         List<Gff3Ncbi> filteredResults = getZfinGeneRecords();
         writeGff3File("zfin_genes.grcz12.gff3", filteredResults, false);
-        //upsertSequenceFeatureChromosomeRecords(filteredResults);
     }
 
     private List<Gff3Ncbi> getZfinGeneRecords() {
@@ -156,8 +154,6 @@ public class Gff3Writer {
         }
         // The RefSeq file is appended chromosome by chromosome: only its first chunk gets the header.
         boolean writeHeader = !file.exists();
-        // load all attributes with key: gene_id
-        Map<Long, String> geneIdPairsMap = pairDo.getGeneIDAttributePairsMap();
         try {
             FileWriter outputfile = new FileWriter(file, addToFile);
             CSVWriter writer = new CSVWriter(outputfile, '\t', CSVWriter.NO_QUOTE_CHARACTER, CSVWriter.DEFAULT_ESCAPE_CHARACTER, CSVWriter.DEFAULT_LINE_END);
@@ -176,11 +172,9 @@ public class Gff3Writer {
                 line[6] = record.getStrand();
                 line[7] = String.valueOf(record.getFrame());
                 line[8] = record.getAttributes();
-                if (geneIdPairsMap.get(record.getId()) != null) {
-                    String geneID = geneIdPairsMap.get(record.getId());
-                    if (geneID != null) {
-                        line[8] += ";gene_id=" + geneID;
-                    }
+                String geneZdbId = geneZdbIds.get(record.getId());
+                if (geneZdbId != null) {
+                    line[8] += ";gene_id=" + geneZdbId;
                 }
                 return line;
             }).collect(Collectors.toList());
@@ -263,38 +257,4 @@ public class Gff3Writer {
 
     }
 
-    private void upsertSequenceFeatureChromosomeRecords(List<Gff3Ncbi> filteredResults) {
-        HibernateUtil.createTransaction();
-        try {
-
-            List<MarkerGenomeLocation> locationList = getSequenceRepository().getAllGenomeLocations(GenomeLocation.Source.NCBI_LOADER);
-            Map<String, MarkerGenomeLocation> geneIDMap = locationList.stream()
-                .collect(Collectors.toMap(MarkerGenomeLocation::getAccessionNumber, location -> location, (a, b) -> a, LinkedHashMap::new));
-            filteredResults.forEach(gff3Ncbi -> {
-                String geneID = gff3Ncbi.getGeneID();
-                MarkerGenomeLocation genomeLocation;
-                if (geneIDMap.containsKey(geneID)) {
-                    genomeLocation = geneIDMap.get(geneID);
-                } else {
-                    genomeLocation = new MarkerGenomeLocation();
-                }
-                genomeLocation.setAccessionNumber(geneID);
-                genomeLocation.setMarker(getMarkerRepository().getMarker(gff3Ncbi.getGeneZdbID()));
-                genomeLocation.setAssembly("GRCz12tu");
-                genomeLocation.setChromosome(gff3Ncbi.getChromosome());
-                genomeLocation.setStart(gff3Ncbi.getStart());
-                genomeLocation.setEnd(gff3Ncbi.getEnd());
-                genomeLocation.setSource(GenomeLocation.Source.NCBI_LOADER);
-                getSequenceRepository().saveOrUpdateGenomeLocation(genomeLocation);
-            });
-        } catch (Exception e) {
-            log.log(Level.ERROR, "Error saving genome location: ", e);
-        }
-        HibernateUtil.flushAndCommitCurrentSession();
-
-        String n = "chr";
-    }
-
 }
-
-

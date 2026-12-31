@@ -75,13 +75,6 @@ public class Gff3Ncbi extends BaseEntity {
         }
         return null;
     }
-
-    public String getGeneZdbID() {
-        Optional<Gff3NcbiAttributePair> any = attributePairs.stream()
-            .filter(pair -> "gene_id".equals(pair.getKey()))
-            .findAny();
-        return any.map(Gff3NcbiAttributePair::getValue).orElse(null);
-    }
 }
 
 

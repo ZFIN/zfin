@@ -2,13 +2,18 @@ package org.zfin.sequence.gff;
 
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TypedQuery;
+import lombok.extern.log4j.Log4j2;
 import org.hibernate.Session;
 import org.zfin.framework.dao.BaseSQLDAO;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static org.zfin.datatransfer.ncbi.NCBIDirectPort.FDCONT_NCBI_GENE_ID;
+
+@Log4j2
 public class Gff3NcbiDAO extends BaseSQLDAO<Gff3Ncbi> {
 
 //    protected Session entityManager;
@@ -57,6 +62,50 @@ public class Gff3NcbiDAO extends BaseSQLDAO<Gff3Ncbi> {
             """, Gff3Ncbi.class);
         query.setParameter("feature", featureName);
         return query.getResultList();
+    }
+
+    /**
+     * The ZFIN gene each NCBI gene or pseudogene record belongs to, keyed by gff_pk_id: the record's
+     * GeneID resolved through db_link as it stands now. Records whose GeneID no gene holds are absent.
+     * <p>
+     * An accession held by more than one gene does not identify either of them, so its records are left
+     * out and logged rather than given an arbitrary gene.
+     * <p>
+     * The GeneID is parsed from gff_attributes rather than read from the Dbxref row in
+     * gff3_ncbi_attribute. The two agree, but that table has Dbxref rows for every mRNA, exon and CDS,
+     * and joining through it is about ten times slower.
+     * <p>
+     * Call this once per run and look records up in the result; it scans gff3_ncbi.
+     */
+    public Map<Long, String> getGeneZdbIdsByRecordId() {
+        List<Tuple> rows = entityManager.createNativeQuery("""
+                select g.gff_pk_id      as record_id,
+                       link.accession   as accession,
+                       link.gene_zdb_id as gene_zdb_id,
+                       link.gene_count  as gene_count
+                from gff3_ncbi g
+                join (select dblink_acc_num                      as accession,
+                             min(dblink_linked_recid)            as gene_zdb_id,
+                             count(distinct dblink_linked_recid) as gene_count
+                      from db_link
+                      where dblink_fdbcont_zdb_id = :fdbcont
+                      group by dblink_acc_num) link
+                  on link.accession = substring(g.gff_attributes from 'GeneID:([0-9]+)')
+                where g.gff_feature in ('gene', 'pseudogene')
+                """, Tuple.class)
+            .setParameter("fdbcont", FDCONT_NCBI_GENE_ID)
+            .getResultList();
+        Map<Long, String> geneZdbIds = new HashMap<>();
+        for (Tuple row : rows) {
+            long recordId = ((Number) row.get("record_id")).longValue();
+            if (((Number) row.get("gene_count")).longValue() > 1) {
+                log.warn("NCBI GeneID {} is linked to more than one ZFIN gene; no gene assigned to GFF3 record {}",
+                    row.get("accession"), recordId);
+                continue;
+            }
+            geneZdbIds.put(recordId, (String) row.get("gene_zdb_id"));
+        }
+        return geneZdbIds;
     }
 
     public Map<String, Integer> getFeatureTypeHistogram() {
