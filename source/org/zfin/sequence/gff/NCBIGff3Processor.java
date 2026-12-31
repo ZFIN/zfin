@@ -68,7 +68,6 @@ public class NCBIGff3Processor {
         // after the download, so a failed fetch leaves the previous load's records in place
         clearStagingTables();
         processNcbiGff3(fileName);
-        addGeneIDToAttributes();
         createFeatureTypeHistogram();
         int failedBatches = upsertSequenceFeatureChromosomeRecords();
         // Reconciling stale locations belongs to the NCBI gene load, not here. That is the job
@@ -106,7 +105,8 @@ public class NCBIGff3Processor {
      */
     private int upsertSequenceFeatureChromosomeRecords() {
         Assembly grcz12tu = assemblyDAO.find(GRCZ12TU_ASSEMBLY_ID);
-        List<Gff3Ncbi> filteredResultSet = getZfinGeneRecords();
+        Map<Long, String> geneZdbIds = new Gff3NcbiAttributesDAO().getGeneZdbIdsByRecordId();
+        List<Gff3Ncbi> filteredResultSet = getZfinGeneRecords(geneZdbIds);
         System.out.println("1-1 ZFIN-NCBI-Gene Records in ZFIN found: " + filteredResultSet.size());
 
         Collection<List<Gff3Ncbi>> batchedFilteredResults = createBatch(filteredResultSet);
@@ -147,7 +147,7 @@ public class NCBIGff3Processor {
                         newRecords.incrementAndGet();
                         genomeLocation = new MarkerGenomeLocation();
                         genomeLocation.setAccessionNumber(geneID);
-                        Marker gene = getMarkerRepository().getMarker(gff3Ncbi.getGeneZdbID());
+                        Marker gene = getMarkerRepository().getMarker(geneZdbIds.get(gff3Ncbi.getId()));
                         // a gene can already be associated with GRCz12tu while having no
                         // NCBI_LOADER genome location (the association also comes from other
                         // loaders), so "not in geneIDMap" does not imply "not in marker_assembly".
@@ -256,7 +256,6 @@ public class NCBIGff3Processor {
     private static final Set<String> persistKeySet = new HashSet<>();
 
     static {
-        persistKeySet.add("gene_id");
         persistKeySet.add("gene_name");
         persistKeySet.add("gene");
         //persistKeySet.add("transcript");
@@ -339,53 +338,6 @@ public class NCBIGff3Processor {
         }
     }
 
-    private void addGeneIDToAttributes() {
-        HibernateUtil.createTransaction();
-        Map<String, Object> params = new HashMap<>();
-        params.put("feature", "gene");
-
-        Pagination pagination = new Pagination();
-        pagination.setLimit(0);
-        pagination.setPage(0);
-        Long totalRecords = dao.findByParams(pagination, params).getTotalResults();
-        summaryTableLoad.addSummaryRow(List.of("Total NCBI Gene records in file", getFormattedNumber(totalRecords.intValue())));
-        System.out.println("Total NCBI Gene records found: " + totalRecords);
-        pagination.setLimit(400000);
-        pagination.setPage(0);
-        List<Gff3Ncbi> results = dao.findRecordsByFeature("gene");
-        // remove records without ZFIN gene association
-        // retrieve all MarkerDBLinks for zfin genes with genbank accession
-        List<MarkerDBLink> genbankList = getSequenceRepository().getAllGenbankGenes();
-        System.out.println("Total GenBank Records in ZFIN found: " + genbankList.size());
-        Set<String> genBankIDsInZFIN = genbankList.stream()
-            .map(DBLink::getAccessionNumber)
-            .collect(Collectors.toSet());
-
-        Map<String, String> genbankZFINMap = genbankList.stream()
-            .collect(Collectors.toMap(MarkerDBLink::getAccessionNumber, markerDBLink -> markerDBLink.getMarker().getZdbID(), (a, b) -> a, LinkedHashMap::new));
-        summaryTableLoad.addSummaryRow(List.of(
-            "ZFIN Gene Records matching NCBI Gene Records",
-            getFormattedNumber(genbankZFINMap.size())
-        ));
-        List<Gff3Ncbi> filteredResults = results.stream()
-            .filter(record -> record.getAttributePairs().stream()
-                .anyMatch(pair -> genBankIDsInZFIN.contains(pair.getGeneID())))
-            .peek(gff3NcbiRecord -> {
-                String geneID = gff3NcbiRecord.getGeneID();
-                String zfinID = genbankZFINMap.get(geneID);
-                if (zfinID != null) {
-                    Gff3NcbiAttributePair pair = new Gff3NcbiAttributePair();
-                    pair.setKey("gene_id");
-                    pair.setValue(zfinID);
-                    pair.setGff3Ncbi(gff3NcbiRecord);
-                    HibernateUtil.currentSession().persist(pair);
-                    gff3NcbiRecord.getAttributePairs().add(pair);
-                }
-            })
-            .toList();
-        HibernateUtil.flushAndCommitCurrentSession();
-    }
-
     private static String getFormattedNumber(int number) {
         return String.format("%,d", number);
     }
@@ -411,7 +363,7 @@ public class NCBIGff3Processor {
         }
     }
 
-    private List<Gff3Ncbi> getZfinGeneRecords() {
+    private List<Gff3Ncbi> getZfinGeneRecords(Map<Long, String> geneZdbIds) {
         HibernateUtil.createTransaction();
         Map<String, Object> params = new HashMap<>();
         params.put("feature", "gene");
@@ -420,7 +372,8 @@ public class NCBIGff3Processor {
         pagination.setLimit(0);
         pagination.setPage(0);
         Long totalRecords = dao.findByParams(pagination, params).getTotalResults();
-        log.info("Total NCBI Gene records found: " + totalRecords);
+        summaryTableLoad.addSummaryRow(List.of("Total NCBI Gene records in file", getFormattedNumber(totalRecords.intValue())));
+        System.out.println("Total NCBI Gene records found: " + totalRecords);
         pagination.setLimit(400000);
         pagination.setPage(0);
         List<Gff3Ncbi> results = dao.findRecordsByFeature("gene");
@@ -429,9 +382,14 @@ public class NCBIGff3Processor {
         List<MarkerDBLink> genbankList = getSequenceRepository().getAllGenbankGenes();
         System.out.println("Total GenBank Records in ZFIN found: " + genbankList.size());
 
+        summaryTableLoad.addSummaryRow(List.of(
+            "ZFIN Gene Records matching NCBI Gene Records",
+            getFormattedNumber((int) genbankList.stream().map(DBLink::getAccessionNumber).distinct().count())
+        ));
+
         // filter out those records that have a ZFIN Gene ID
         List<Gff3Ncbi> filteredResults = results.stream()
-            .filter(record -> record.getGeneZdbID() != null)
+            .filter(record -> geneZdbIds.containsKey(record.getId()))
             .toList();
         HibernateUtil.rollbackTransaction();
         return filteredResults;

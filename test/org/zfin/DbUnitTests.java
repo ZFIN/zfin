@@ -53,6 +53,7 @@ import org.zfin.profile.service.ProfileServiceTest;
 import org.zfin.publication.repository.PublicationRepositoryTest;
 import org.zfin.sequence.*;
 import org.zfin.sequence.blast.BlastRepositoryTest;
+import org.zfin.sequence.gff.Gff3NcbiAttributesDAOTest;
 import org.zfin.sequence.reno.AlignmentsControllerTest;
 import org.zfin.sequence.reno.OrthologyTest;
 import org.zfin.sequence.reno.RenoMultiRunTest;
@@ -82,6 +83,7 @@ import org.zfin.sequence.reno.repository.SingleCandidateRepositoryTest;
     DatabaseServiceDbTest.class,
     DeleteRuleTest.class,
     DevelopmentStageTest.class,
+    Gff3NcbiAttributesDAOTest.class,
     DisplayGroupRepositoryTest.class,
     DTOConversionServiceTest.class,
     ExpressionRepositoryTest.class,
