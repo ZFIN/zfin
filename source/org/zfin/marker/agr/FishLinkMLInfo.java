@@ -61,7 +61,7 @@ public class FishLinkMLInfo extends LinkMLInfo {
 
                 NameSlotAnnotationDTO agmFullNameDto = new NameSlotAnnotationDTO();
                 agmFullNameDto.setDisplayText(fish.getName());
-                agmFullNameDto.setFormatText(fish.getName());
+                agmFullNameDto.setFormatText(AllianceNameFormat.toFormatText(fish.getName()));
                 agmFullNameDto.setNameTypeName("full_name");
                 dto.setAgmFullNameDto(agmFullNameDto);
                 dto.setCreatedByCurie("ZFIN:CURATOR");

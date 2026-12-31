@@ -90,7 +90,7 @@ public class LinkMLInfo extends AbstractScriptWrapper {
         model.setCurie("ZFIN:" + fish.getZdbID());
         AgmFullNameSlotAnnotation agmFullName = new AgmFullNameSlotAnnotation();
         agmFullName.setDisplayText(fish.getDisplayName());
-        agmFullName.setFormatText(fish.getDisplayName());
+        agmFullName.setFormatText(AllianceNameFormat.toFormatText(fish.getDisplayName()));
         VocabularyTerm nameType = new VocabularyTerm();
         nameType.setName("full_name");
         agmFullName.setNameType(nameType);

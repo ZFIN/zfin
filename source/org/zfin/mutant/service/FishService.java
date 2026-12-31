@@ -7,6 +7,7 @@ import org.alliancegenome.curation_api.response.ObjectResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.zfin.alliancegenome.AgmRESTAllianceService;
+import org.zfin.marker.agr.AllianceNameFormat;
 import org.zfin.mutant.Fish;
 import org.zfin.properties.ZfinPropertiesEnum;
 
@@ -22,7 +23,7 @@ public class FishService extends AllianceService {
         model.setPrimaryExternalId("ZFIN:" + fish.getZdbID());
         AgmFullNameSlotAnnotation agmFullName = new AgmFullNameSlotAnnotation();
         agmFullName.setDisplayText(fish.getDisplayName());
-        agmFullName.setFormatText(fish.getDisplayName());
+        agmFullName.setFormatText(AllianceNameFormat.toFormatText(fish.getDisplayName()));
         VocabularyTerm nameType = new VocabularyTerm();
         nameType.setName("full_name");
         agmFullName.setNameType(nameType);
