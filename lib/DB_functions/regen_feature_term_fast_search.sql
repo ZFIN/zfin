@@ -5,11 +5,13 @@
 -- the same structure and fig.
 -------------------------------------------------------------
 
--- Estimated Run Time:  4 minutes using current clones and antibodies. This time will go up.
+-- The new contents are built in a temp table, and only the differences are applied to feature_stats.
+-- Anatomy pages read the table while this runs, so it must not be renamed, and its indexes must not
+-- be dropped: either one locks readers out until the function commits.
 
 
 -- ---------------------------------------------------------------------
--- Regenerate the antibody_stats table that contains all zdb IDs needed to
+-- Regenerate the feature_stats table that contains all zdb IDs needed to
 -- create a antibody section on the AO detail page:
 -- 1) antibody ID or probe ID or ...
 -- 2) gene ID
@@ -26,109 +28,27 @@
 create or replace function regen_feature_term_fast_search()
 returns void as $$
 
-   -- routine specific variables
-  declare featureZdbId  feature.feature_zdb_id%TYPE;
-    supertermZdbId  term.term_zdb_id%TYPE;
-    subtermZdbId    term.term_zdb_id%TYPE;
-    geneZdbId       marker.mrkr_zdb_id%TYPE;
-    figureZdbId     figure.fig_zdb_id%TYPE;
-    pubZdbId        publication.zdb_id%TYPE;
-    imgZdbId        image.img_zdb_id%TYPE;
-    xpatresZdbId    expression_result2.xpatres_pk_id%TYPE;
-    errorHint text;
-  begin 
-    
-    drop table if exists feature_stats_temp;
+  declare
+    removedCount bigint;
+    addedCount bigint;
+  begin
 
-    drop table if exists feature_stats_working;
+	drop table if exists feature_stats_new;
 
-    drop table if exists feature_stats_old;
-
-    create table feature_stats_temp (
-		fstat_pk_id serial8 not null,
+	create temp table feature_stats_new (
 		fstat_feat_zdb_id text not null,
 		fstat_superterm_zdb_id text not null,
 		fstat_subterm_zdb_id text not null,
 		fstat_gene_zdb_id text,
 		fstat_fig_zdb_id text not null,
-		fstat_pub_zdb_id text  not null,
+		fstat_pub_zdb_id text not null,
 		fstat_xpatres_zdb_id int8 not null,
 		fstat_type varchar(20),
 		fstat_img_zdb_id text
-	) ;
-   
+	) on commit drop;
 
-      insert into feature_stats_temp (fstat_pk_id, 
-       	      	   		       fstat_feat_zdb_id,
-				       fstat_superterm_zdb_id,
-				       fstat_subterm_zdb_id,
-				       fstat_gene_zdb_id,
-				       fstat_fig_zdb_id,
-				       fstat_pub_zdb_id,
-				       fstat_xpatres_zdb_id,
-				       fstat_type,
-				       fstat_img_zdb_id)
-          select fstat_pk_id, 
-       	      	   		       fstat_feat_zdb_id,
-				       fstat_superterm_zdb_id,
-				       fstat_subterm_zdb_id,
-				       fstat_gene_zdb_id,
-				       fstat_fig_zdb_id,
-				       fstat_pub_zdb_id,
-				       fstat_xpatres_zdb_id,
-				       fstat_type,
-				       fstat_img_zdb_id
-	    from feature_stats;
-
-	    
-   	    drop index if exists fstat_feat_fk_index;
-
-   	    drop index if exists fstat_fig_fk_index;
-
-  	   
-	    drop index if exists fstat_gene_fk_index;
-
-	    
-	    drop index if exists fstat_img_fk_index;
-	  
-	    drop index if exists fstat_pk_id_index;
-
-	    drop index if exists fstat_pub_fk_index;
-	  
-	    drop index if exists fstat_subterm_fk_index;
-
-	    drop index if exists fstat_superterm_fk_index;
-
-	    create index fstat_feat_fk_index on feature_stats_temp
-    	    	   (fstat_feat_zdb_id);
-
-	    create index fstat_fig_fk_index on feature_stats_temp 
-       	           (fstat_fig_zdb_id);
-
-            create index fstat_gene_fk_index on feature_stats_temp
-    	    	   (fstat_gene_zdb_id);
-
-            create index fstat_img_fk_index on feature_stats_temp
-    	    	   (fstat_img_zdb_id) ;
-
-            create unique index fstat_pk_id_index on
-    	    	   feature_stats_temp (fstat_pk_id);
-
-            create index fstat_pub_fk_index on feature_stats_temp 
-    	    	   (fstat_pub_zdb_id);
-
-            create index fstat_subterm_fk_index on feature_stats_temp 
-    	    	   (fstat_subterm_zdb_id);
-
-            create index fstat_superterm_fk_index on 
-    	    	   feature_stats_temp (fstat_superterm_zdb_id);
-
-      alter table  feature_stats rename to feature_stats_working;
-      alter table feature_stats_temp rename to feature_stats ;
-
-      delete from feature_stats_working;
-	
-      insert into feature_stats_working( fstat_feat_zdb_id,
+	-- Antibodies: insert records for xpatres_superterm_zdb_id
+	insert into feature_stats_new( fstat_feat_zdb_id,
 		       fstat_superterm_zdb_id,
 		       fstat_subterm_zdb_id,
 		       fstat_gene_zdb_id,
@@ -156,7 +76,7 @@ returns void as $$
 
 	-- Antibodies: insert records for xpatres_subterm_zdb_id
 
-	insert into feature_stats_working( fstat_feat_zdb_id,
+	insert into feature_stats_new( fstat_feat_zdb_id,
 		       fstat_superterm_zdb_id,
 		       fstat_subterm_zdb_id,
 		       fstat_gene_zdb_id,
@@ -182,7 +102,7 @@ returns void as $$
                 and xpatres_subterm_zdb_id is not null ;
 
 	-- High-Quality-Probes: insert records for xpatres_superterm_zdb_id
-	insert into feature_stats_working (fstat_feat_zdb_id,
+	insert into feature_stats_new (fstat_feat_zdb_id,
 		       fstat_superterm_zdb_id,
 		       fstat_subterm_zdb_id,
 		       fstat_gene_zdb_id,
@@ -210,9 +130,8 @@ returns void as $$
 		   and clone_mrkr_zdb_id = xpatex_probe_feature_zdb_id
 		   and clone_rating = '4' ;
 
-	 errorHint = 'High-Quality-Probes: insert records for xpatres_subterm_zdb_id';
 	-- High-Quality-Probes: insert records for xpatres_subterm_zdb_id
-	insert into feature_stats_working (fstat_feat_zdb_id,
+	insert into feature_stats_new (fstat_feat_zdb_id,
 		       fstat_superterm_zdb_id,
 		       fstat_subterm_zdb_id,
 		       fstat_gene_zdb_id,
@@ -242,9 +161,55 @@ returns void as $$
                 and xpatres_subterm_zdb_id is not null
 		and xpatex_probe_feature_zdb_id is not null;
 
-	 alter table feature_stats rename to feature_stats_old;
-  	 alter table feature_stats_working rename to feature_stats;
+	analyze feature_stats_new;
+
+	delete from feature_stats fstat
+	 where not exists (
+		select 1 from feature_stats_new new
+		 where new.fstat_xpatres_zdb_id = fstat.fstat_xpatres_zdb_id
+		   and new.fstat_feat_zdb_id = fstat.fstat_feat_zdb_id
+		   and new.fstat_superterm_zdb_id = fstat.fstat_superterm_zdb_id
+		   and new.fstat_subterm_zdb_id = fstat.fstat_subterm_zdb_id
+		   and new.fstat_fig_zdb_id = fstat.fstat_fig_zdb_id
+		   and new.fstat_pub_zdb_id = fstat.fstat_pub_zdb_id
+		   and new.fstat_type = fstat.fstat_type
+		   and new.fstat_gene_zdb_id is not distinct from fstat.fstat_gene_zdb_id
+		   and new.fstat_img_zdb_id is not distinct from fstat.fstat_img_zdb_id);
+	get diagnostics removedCount = row_count;
+
+	insert into feature_stats ( fstat_feat_zdb_id,
+		       fstat_superterm_zdb_id,
+		       fstat_subterm_zdb_id,
+		       fstat_gene_zdb_id,
+		       fstat_fig_zdb_id,
+		       fstat_pub_zdb_id,
+		       fstat_xpatres_zdb_id,
+		       fstat_type,
+		       fstat_img_zdb_id)
+		select fstat_feat_zdb_id,
+		       fstat_superterm_zdb_id,
+		       fstat_subterm_zdb_id,
+		       fstat_gene_zdb_id,
+		       fstat_fig_zdb_id,
+		       fstat_pub_zdb_id,
+		       fstat_xpatres_zdb_id,
+		       fstat_type,
+		       fstat_img_zdb_id
+		  from feature_stats_new
+		except
+		select fstat_feat_zdb_id,
+		       fstat_superterm_zdb_id,
+		       fstat_subterm_zdb_id,
+		       fstat_gene_zdb_id,
+		       fstat_fig_zdb_id,
+		       fstat_pub_zdb_id,
+		       fstat_xpatres_zdb_id,
+		       fstat_type,
+		       fstat_img_zdb_id
+		  from feature_stats;
+	get diagnostics addedCount = row_count;
+
+	raise notice 'feature_stats: % rows removed, % rows added', removedCount, addedCount;
 
  end
 $$ LANGUAGE plpgsql;
-

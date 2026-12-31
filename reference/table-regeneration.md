@@ -96,11 +96,20 @@ These tables use the rename-and-recreate concept but with a fixed `_old` suffix.
 | Live Table | Staging Table | Old Name | Regen Function | Source File |
 |------------|---------------|----------|----------------|-------------|
 | `expression_term_fast_search` | `xpatfs_temp` | `xpatfs_old` | `regen_expression_term_fast_search()` | `lib/DB_functions/regen_expression_term_fast_search.sql` |
-| `feature_stats` | `feature_stats_temp` | `feature_stats_old` | `regen_feature_term_fast_search()` | `lib/DB_functions/regen_feature_term_fast_search.sql` |
 
-**Purpose**: `expression_term_fast_search` stores expression results with transitive term ancestry for search indexing. `feature_stats` holds antibody/probe expression annotations for anatomy ontology detail pages.
+**Purpose**: `expression_term_fast_search` stores expression results with transitive term ancestry for search indexing.
 
 **Note**: These do not use the `regen_cleanup_renamed_tables()` function. Old tables are dropped at the beginning of the next regen cycle.
+
+### Updated in Place
+
+Called from `regen.sh`. The new contents are built in a temp table, and only the differences are deleted from and inserted into the live table. Nothing is renamed, so readers are never blocked and the indexes stay on the table.
+
+| Live Table | Temp Table | Regen Function | Source File |
+|------------|------------|----------------|-------------|
+| `feature_stats` | `feature_stats_new` | `regen_feature_term_fast_search()` | `lib/DB_functions/regen_feature_term_fast_search.sql` |
+
+**Purpose**: `feature_stats` holds antibody/probe expression annotations for anatomy ontology detail pages.
 
 ### Managed by `pheno_term_regen.sql`
 
