@@ -291,7 +291,10 @@ liquibasePostBuild.finalizedBy('update')
 // Guard for branches that predate the move. A migration added under source/org/zfin/db/ merges
 // without conflict when its release directory is new, but nothing reads it any more, so the
 // migration would silently never run. Fail loudly instead. Wired into compileJava and every
-// Liquibase task (via liquibaseFixLegacyPaths).
+// Liquibase task (via liquibaseFixLegacyPaths and liquibaseCheckLegacyPaths).
+//
+// TODO-BY 2027-08-01 (ZFIN-10334): remove this task, its compileJava dependency and the
+// no-files-under-source-org-zfin-db pre-commit hook once no open branch predates the move.
 //
 // Only files tracked by git fail the build. Untracked and ignored leftovers (.DS_Store, scratch
 // CSVs) stay behind in an existing checkout when the tracked files move, so they only warn. Where
@@ -357,38 +360,60 @@ compileJava.dependsOn checkNoLegacyDbFiles
 // ZFIN-10334: the changelogs moved from source/org/zfin/db/ to db/liquibase/. Liquibase
 // identifies an applied changeset by id + author + filename, and databasechangelog.filename
 // holds the old path (the path of the changelog as given to include/includeAll), so without
-// this every already-applied changeset would look new. This rewrites the stored prefix before
-// Liquibase reads databasechangelog (it reads it once at the start of an update, so a changeset
-// inside the run could not do this).
+// the two tasks below every already-applied changeset would look new. Tasks that write
+// databasechangelog rewrite the stored paths first (liquibaseFixLegacyPaths); all others only
+// check them and fail (liquibaseCheckLegacyPaths).
+//
+// TODO-BY 2027-08-01 (ZFIN-10334): remove liquibaseFixLegacyPaths (with its leftover-rows
+// warning), liquibaseCheckLegacyPaths and their wiring once no database restored anywhere
+// (production, dumps, dev seeds) predates the move. The date alone is not enough: if they are
+// removed early, restoring a pre-move dump makes the next update rerun about 511 changesets.
+
+// Paths stored before the move. Shared by the check, the rewrite and the constraint, so the rows
+// counted are the rows changed, and every row left after the rewrite satisfies the constraint.
+def movedPrefix = '^source/org/zfin/db/(load|postGmakePostloaddb|postgres|examples)/'
+
+// Runs the closure with a groovy.sql.Sql on the database, or returns null without running it when
+// databasechangelog does not exist (fresh database).
+def withChangelogTable = { boolean readOnly, Closure body ->
+    // Same connection as the Liquibase activities: URL only, no explicit credentials. The
+    // driver comes from the buildscript classpath, which DriverManager cannot see from a
+    // task, so connect through the driver instance directly.
+    def driver = Class.forName('org.postgresql.Driver').getDeclaredConstructor().newInstance()
+    def connection = driver.connect('jdbc:postgresql://' + pghost + ':5432/' + dbname, new Properties())
+    def sql = new groovy.sql.Sql(connection)
+    try {
+        connection.readOnly = readOnly
+        if (sql.firstRow("select to_regclass('public.databasechangelog') as t").t == null) {
+            return null
+        }
+        return body(sql)
+    } finally {
+        sql.close()
+    }
+}
+
+// Rewrites the stored prefix before Liquibase reads databasechangelog (it reads it once at the
+// start of an update, so a changeset inside the run could not do this).
 //
 // Idempotent: it only touches rows that still start with the old prefix, so every later run
 // reports 0. Skipped when databasechangelog does not exist (fresh database). It also fixes a
 // database restored from a dump taken before the move, and one that already ran a branch's
-// migration under the old path, so it stays in the build permanently.
+// migration under the old path.
 task liquibaseFixLegacyPaths {
     dependsOn checkNoLegacyDbFiles
     group = 'liquibase'
     description = 'Rewrite databasechangelog.filename from source/org/zfin/db/ to db/liquibase/ (idempotent)'
 
     doLast {
-        def url = 'jdbc:postgresql://' + pghost + ':5432/' + dbname
-        // Same connection as the Liquibase activities: URL only, no explicit credentials. The
-        // driver comes from the buildscript classpath, which DriverManager cannot see from a
-        // task, so connect through the driver instance directly.
-        def driver = Class.forName('org.postgresql.Driver').getDeclaredConstructor().newInstance()
-        def sql = new groovy.sql.Sql(driver.connect(url, new Properties()))
-        try {
-            if (sql.firstRow("select to_regclass('public.databasechangelog') as t").t == null) {
-                println "liquibaseFixLegacyPaths: no databasechangelog table in ${dbname}; nothing to rewrite"
-                return
-            }
-            // One pattern for the WHERE, the rewrite and the constraint, so the count is the rows
-            // changed and every row left after the rewrite satisfies the constraint.
-            def movedPrefix = '^source/org/zfin/db/(load|postGmakePostloaddb|postgres|examples)/'
+        def found = withChangelogTable(false) { sql ->
             // A checkout from before the move finds none of the rewritten rows and would run every
             // changeset again. It cannot be changed, so the database refuses to record them: its
             // run stops after the first changeset it executes. One transaction, so a database is
             // never left rewritten but unguarded.
+            //
+            // The constraint stays in the database permanently, because old tags never go away.
+            // Removing this code does not remove it, and nothing should.
             def constraint = 'zfin_10334_no_premove_changelog_paths'
             int rows = 0
             boolean constraintAdded = false
@@ -415,16 +440,49 @@ task liquibaseFixLegacyPaths {
                         "source/org/zfin/db/ outside the moved folders:\n  " +
                         unexpected.collect { "${it.filename} (${it.n} row(s))" }.join('\n  '))
             }
-        } finally {
-            sql.close()
+            return true
+        }
+        if (!found) {
+            println "liquibaseFixLegacyPaths: no databasechangelog table in ${dbname}; nothing to rewrite"
         }
     }
 }
-// Every task of the liquibase plugin (update, status, validate, updateCount, updateSql,
-// changelogSync, rollback*, ...) compares changelogs with databasechangelog, so all of them need
-// the rewritten paths first. This includes the "Sql" preview tasks: they write the new paths.
+
+// The read-only counterpart: status, updateSql and the like must not change the database, but on
+// pre-move paths they would report every applied changeset as pending, so they fail instead.
+task liquibaseCheckLegacyPaths {
+    dependsOn checkNoLegacyDbFiles
+    // When both are requested in one build, check the result of the rewrite.
+    mustRunAfter liquibaseFixLegacyPaths
+    group = 'liquibase'
+    description = 'Fail if databasechangelog.filename still has paths under source/org/zfin/db/ (read-only)'
+
+    doLast {
+        def rows = withChangelogTable(true) { sql ->
+            sql.firstRow('select count(*) as n from databasechangelog where filename ~ ?', [movedPrefix]).n
+        }
+        if (rows) {
+            throw new GradleException(
+                    "${rows} databasechangelog row(s) in ${dbname} still have paths under source/org/zfin/db/, so Liquibase " +
+                    "would take those changesets for new ones. The changelogs live in db/liquibase/ since ZFIN-10334.\n" +
+                    "Nothing was changed. First run 'gradle liquibasePreBuild', or 'gradle liquibaseFixLegacyPaths' " +
+                    "to rewrite the paths without running any changeset.")
+        }
+    }
+}
+
+// The Liquibase plugin's tasks that write databasechangelog, or its lock or checksums. A task not
+// listed here gets the read-only check, so one added by a plugin upgrade cannot migrate a database
+// unnoticed. dbDoc is listed because it fills in missing checksums. The *OneChangeset and
+// *OneUpdate tasks need a Liquibase Pro license.
+def changelogWriters = [
+        'update', 'updateCount', 'updateToTag', 'updateOneChangeset', 'updateTestingRollback',
+        'changelogSync', 'changelogSyncToTag', 'markNextChangesetRan',
+        'rollback', 'rollbackCount', 'rollbackToDate', 'rollbackOneChangeset', 'rollbackOneUpdate',
+        'tag', 'dropAll', 'releaseLocks', 'clearChecksums', 'dbDoc',
+] as Set
 tasks.withType(org.liquibase.gradle.LiquibaseTask).configureEach {
-    dependsOn liquibaseFixLegacyPaths
+    dependsOn(changelogWriters.contains(it.name) ? liquibaseFixLegacyPaths : liquibaseCheckLegacyPaths)
 }
 
 // variables used for translation of keys in files in SOURCEROOT copied into TARGETROOT

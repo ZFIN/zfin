@@ -114,6 +114,9 @@ public class HibernateSessionCreator {
         }
     }
 
+    // TODO-BY 2027-08-01 (ZFIN-10334): remove this scan and its use in init(), and
+    // src/main/resources/org/zfin/database/sysmaster.hbm.xml, if nothing else needs them. The scan
+    // finds nothing: the only mapping file is sysmaster.hbm.xml, one directory level deeper.
     public static File[] getHibernateConfigurationFiles() {
         // first in the source directory
         File hibernateConfDir = FileUtil.createFileFromStrings("src", "main", "resources", "org", "zfin");
