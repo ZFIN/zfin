@@ -382,12 +382,31 @@ task liquibaseFixLegacyPaths {
                 println "liquibaseFixLegacyPaths: no databasechangelog table in ${dbname}; nothing to rewrite"
                 return
             }
-            // One pattern for both the WHERE and the rewrite, so the count is the rows changed.
+            // One pattern for the WHERE, the rewrite and the constraint, so the count is the rows
+            // changed and every row left after the rewrite satisfies the constraint.
             def movedPrefix = '^source/org/zfin/db/(load|postGmakePostloaddb|postgres|examples)/'
-            int rows = sql.executeUpdate(
-                    'update databasechangelog set filename = regexp_replace(filename, ?, ?) where filename ~ ?',
-                    [movedPrefix, 'db/liquibase/\\1/', movedPrefix])
+            // A checkout from before the move finds none of the rewritten rows and would run every
+            // changeset again. It cannot be changed, so the database refuses to record them: its
+            // run stops after the first changeset it executes. One transaction, so a database is
+            // never left rewritten but unguarded.
+            def constraint = 'zfin_10334_no_premove_changelog_paths'
+            int rows = 0
+            boolean constraintAdded = false
+            sql.withTransaction {
+                rows = sql.executeUpdate(
+                        'update databasechangelog set filename = regexp_replace(filename, ?, ?) where filename ~ ?',
+                        [movedPrefix, 'db/liquibase/\\1/', movedPrefix])
+                if (!sql.firstRow("select 1 from pg_constraint where conname = ? " +
+                        "and conrelid = 'public.databasechangelog'::regclass", [constraint])) {
+                    sql.execute("alter table databasechangelog add constraint ${constraint} check (filename !~ '${movedPrefix}')".toString())
+                    constraintAdded = true
+                }
+            }
+            // Reported after the commit, so a rolled-back run does not claim to have changed anything.
             println "liquibaseFixLegacyPaths: rewrote ${rows} databasechangelog row(s) from source/org/zfin/db/ to db/liquibase/"
+            if (constraintAdded) {
+                println "liquibaseFixLegacyPaths: added constraint ${constraint} to databasechangelog"
+            }
 
             def unexpected = sql.rows("select filename, count(*) as n from databasechangelog " +
                     "where filename like 'source/org/zfin/db/%' group by filename order by filename")
