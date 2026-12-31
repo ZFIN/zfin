@@ -38,8 +38,6 @@ where db.dblink_fdbcont_zdb_id = 'ZDB-FDBCONT-040412-1'
 \echo that got loaded and need post-load processing:
 \echo insert marker-assembly records to associate them to GRCz12tu
 \echo insert  sequence_feature_chromosome_location_generated records (official genome location info)
-\echo add gene_id records into gff3_ncbi_attribute table so the outgoing zfin_genes.grcz12.gff3 file
-\echo contains this attribute needed to link the glyph in jBrowse
 
 select * from temp_new_gene;
 
@@ -104,36 +102,6 @@ where gna_key = 'Dbxref'
         and sfclg_location_source = 'ZFIN'
         and sfclg_assembly = 'GRCz12tu'
   );
-
--- insert gene_id into gff3_ncbi_attribute
-
--- Name the key explicitly rather than leaning on the column default. 1185/0020 repoints
--- that default at this same sequence, but this load also runs against databases restored
--- from a dump before liquibase has been applied, where the old default would still hand
--- out keys that are already taken.
-insert into gff3_ncbi_attribute (gna_pk_id, gna_gff_pk_id, gna_key, gna_value)
-select nextval('gff3_ncbi_attribute_seq'),
-       gff_pk_id,
-       'gene_id',
-       gene_zdb_id
-from temp_new_gene,
-     gff3_ncbi,
-     gff3_ncbi_attribute
-where gna_key = 'Dbxref'
-  and regexp_like(gna_value, 'GeneID:' || accession || '(,|$)')
-  and gna_gff_pk_id = gff_pk_id
-  and gff_feature in ('gene', 'pseudogene')
-  -- Guards against writing a pair that is already there. This replaces an
-  -- ON CONFLICT (gna_pk_id) DO NOTHING, which guarded the wrong thing: it swallowed the
-  -- primary-key collisions described above, so the statement quietly inserted nothing
-  -- whenever the ids it generated were already taken.
-  and not exists(
-        select 1
-        from gff3_ncbi_attribute existing
-        where existing.gna_gff_pk_id = gff3_ncbi.gff_pk_id
-          and existing.gna_key = 'gene_id'
-          and existing.gna_value = temp_new_gene.gene_zdb_id
-    );
 
 -- marker gene as GRCz11 if they do not have a z12 association but have a sequence_feature_chromosome_location_generated record for ZFIN with GRCz11
 insert into marker_assembly
