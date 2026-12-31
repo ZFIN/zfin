@@ -1,7 +1,7 @@
 <?xml version='1.1' encoding='UTF-8'?>
 <project>
   <actions/>
-  <description>Regenerate all the GenBank blastdbs.  Takes over 48 hours to run.</description>
+  <description>Regenerate all the GenBank blastdbs (gbk_*) when NCBI has a new GenBank release. After a failure, run it again: it continues where it stopped.</description>
   <keepDependencies>false</keepDependencies>
   <properties>
     <jenkins.model.BuildDiscarderProperty>
@@ -43,7 +43,7 @@
   <customWorkspace>$TARGETROOT</customWorkspace>
   <builders>
     <hudson.tasks.Shell>
-      <command>cd $TARGETROOT/server_apps/data_transfer/BLAST/ &amp;&amp; ./blastdbupdate.pl</command>
+      <command>cd $TARGETROOT/server_apps/data_transfer/BLAST/GenBank/ &amp;&amp; ./processGenBank.sh</command>
       <configuredLocalRules/>
     </hudson.tasks.Shell>
   </builders>
