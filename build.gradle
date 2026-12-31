@@ -302,20 +302,64 @@ liquibasePostBuild.finalizedBy('update')
 // Guard for branches that predate the move. A migration added under source/org/zfin/db/ merges
 // without conflict when its release directory is new, but nothing reads it any more, so the
 // migration would silently never run. Fail loudly instead. Wired into compileJava and every
-// Liquibase entry point (via liquibaseFixLegacyPaths).
+// Liquibase task (via liquibaseFixLegacyPaths).
+//
+// Only files tracked by git fail the build. Untracked and ignored leftovers (.DS_Store, scratch
+// CSVs) stay behind in an existing checkout when the tracked files move, so they only warn. Where
+// git cannot answer (tarball or copied tree without .git, git not installed, "dubious ownership")
+// leftovers cannot be told apart from real changelogs, so that case warns too.
 task checkNoLegacyDbFiles {
     group = 'liquibase'
-    description = 'Fail if any file exists under source/org/zfin/db/ (Liquibase files moved to db/liquibase/)'
+    description = 'Fail if a git-tracked file exists under source/org/zfin/db/ (Liquibase files moved to db/liquibase/)'
 
     doLast {
-        def legacy = file('source/org/zfin/db')
-        if (legacy.exists()) {
-            def files = fileTree(legacy).files.collect { projectDir.toPath().relativize(it.toPath()).toString() }.sort()
-            if (!files.isEmpty()) {
-                throw new GradleException(
-                    "Liquibase changelogs live in db/liquibase/ since ZFIN-10334; git mv these there:\n  " +
-                    files.join('\n  '))
+        def legacyPath = 'source/org/zfin/db'
+        def legacy = file(legacyPath)
+        if (!legacy.exists()) {
+            return
+        }
+        def onDisk = fileTree(legacy).files.collect { projectDir.toPath().relativize(it.toPath()).toString() }.sort()
+        if (onDisk.isEmpty()) {
+            return
+        }
+
+        def tracked = null
+        def gitProblem = null
+        try {
+            def builder = new ProcessBuilder('git', 'ls-files', '-z', '--', legacyPath).directory(projectDir)
+            // Ask about this tree. A Gradle daemon can carry GIT_DIR over (even as '') from an
+            // earlier build, which would turn the failure below into a warning.
+            builder.environment().keySet().removeAll(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'])
+            def git = builder.start()
+            def out = new ByteArrayOutputStream()
+            def err = new ByteArrayOutputStream()
+            git.waitForProcessOutput(out, err)
+            if (git.exitValue() == 0) {
+                tracked = out.toString('UTF-8').split('\u0000') as Set
+            } else {
+                gitProblem = err.toString('UTF-8').trim()
             }
+        } catch (IOException e) {
+            gitProblem = e.message
+        }
+
+        if (tracked == null) {
+            logger.warn("WARNING: files under ${legacyPath}/ are not read any more (Liquibase changelogs live in " +
+                    "db/liquibase/ since ZFIN-10334), and git could not say whether they are tracked (${gitProblem}):\n  " +
+                    onDisk.join('\n  '))
+            return
+        }
+
+        def (committed, leftovers) = onDisk.split { tracked.contains(it) }
+        if (leftovers) {
+            logger.warn("WARNING: untracked or ignored files under ${legacyPath}/ are not read any more (Liquibase " +
+                    "changelogs live in db/liquibase/ since ZFIN-10334). Move or delete them:\n  " +
+                    leftovers.join('\n  '))
+        }
+        if (committed) {
+            throw new GradleException(
+                    "Liquibase changelogs live in db/liquibase/ since ZFIN-10334; git mv these there:\n  " +
+                    committed.join('\n  '))
         }
     }
 }
@@ -338,25 +382,30 @@ task liquibaseFixLegacyPaths {
                 println "liquibaseFixLegacyPaths: no databasechangelog table in ${dbname}; nothing to rewrite"
                 return
             }
-            int rows = sql.executeUpdate('''
-                update databasechangelog
-                   set filename = regexp_replace(filename,
-                           '^source/org/zfin/db/(load|postGmakePostloaddb|postgres|examples)/',
-                           'db/liquibase/\\1/')
-                 where filename like 'source/org/zfin/db/%'
-            ''')
+            // One pattern for both the WHERE and the rewrite, so the count is the rows changed.
+            def movedPrefix = '^source/org/zfin/db/(load|postGmakePostloaddb|postgres|examples)/'
+            int rows = sql.executeUpdate(
+                    'update databasechangelog set filename = regexp_replace(filename, ?, ?) where filename ~ ?',
+                    [movedPrefix, 'db/liquibase/\\1/', movedPrefix])
             println "liquibaseFixLegacyPaths: rewrote ${rows} databasechangelog row(s) from source/org/zfin/db/ to db/liquibase/"
+
+            def unexpected = sql.rows("select filename, count(*) as n from databasechangelog " +
+                    "where filename like 'source/org/zfin/db/%' group by filename order by filename")
+            if (unexpected) {
+                logger.warn("WARNING: liquibaseFixLegacyPaths: databasechangelog still has rows under " +
+                        "source/org/zfin/db/ outside the moved folders:\n  " +
+                        unexpected.collect { "${it.filename} (${it.n} row(s))" }.join('\n  '))
+            }
         } finally {
             sql.close()
         }
     }
 }
-// `update` is created by the liquibase plugin; every Liquibase entry point (liquibasePreBuild,
-// liquibasePostBuild, reload, a bare `gradle update`) goes through it.
-tasks.configureEach { t ->
-    if (t.name == 'update') {
-        t.dependsOn liquibaseFixLegacyPaths
-    }
+// Every task of the liquibase plugin (update, status, validate, updateCount, updateSql,
+// changelogSync, rollback*, ...) compares changelogs with databasechangelog, so all of them need
+// the rewritten paths first. This includes the "Sql" preview tasks: they write the new paths.
+tasks.withType(org.liquibase.gradle.LiquibaseTask).configureEach {
+    dependsOn liquibaseFixLegacyPaths
 }
 
 // variables used for translation of keys in files in SOURCEROOT copied into TARGETROOT
@@ -1936,6 +1985,9 @@ compileJava {
 // processResources automatically; no hand-written dependsOn edges are needed. Custom tasks
 // that copy the dir by hand (e.g. dirtycopy) still declare the dependency explicitly.
 sourceSets.main.output.resourcesDir = file('home/WEB-INF/classes')
+
+// Both tasks write into that dir; copy resources after compiling, as the old build did.
+processResources.mustRunAfter compileJava
 
 // ============================================================================
 // GWT COMPILATION TASKS
