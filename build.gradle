@@ -288,17 +288,6 @@ task liquibasePostBuild {
 liquibasePreBuild.finalizedBy('update')
 liquibasePostBuild.finalizedBy('update')
 
-// ZFIN-10334: the changelogs moved from source/org/zfin/db/ to db/liquibase/. Liquibase
-// identifies an applied changeset by id + author + filename, and databasechangelog.filename
-// holds the old path (the path of the changelog as given to include/includeAll), so without
-// this every already-applied changeset would look new. This rewrites the stored prefix before
-// `update` reads databasechangelog (Liquibase reads it once at the start of an update, so a
-// changeset inside the run could not do this).
-//
-// Idempotent: it only touches rows that still start with the old prefix, so every later run
-// reports 0. Skipped when databasechangelog does not exist (fresh database). It also fixes a
-// database restored from a dump taken before the move, and one that already ran a branch's
-// migration under the old path, so it stays in the build permanently.
 // Guard for branches that predate the move. A migration added under source/org/zfin/db/ merges
 // without conflict when its release directory is new, but nothing reads it any more, so the
 // migration would silently never run. Fail loudly instead. Wired into compileJava and every
@@ -365,6 +354,17 @@ task checkNoLegacyDbFiles {
 }
 compileJava.dependsOn checkNoLegacyDbFiles
 
+// ZFIN-10334: the changelogs moved from source/org/zfin/db/ to db/liquibase/. Liquibase
+// identifies an applied changeset by id + author + filename, and databasechangelog.filename
+// holds the old path (the path of the changelog as given to include/includeAll), so without
+// this every already-applied changeset would look new. This rewrites the stored prefix before
+// Liquibase reads databasechangelog (it reads it once at the start of an update, so a changeset
+// inside the run could not do this).
+//
+// Idempotent: it only touches rows that still start with the old prefix, so every later run
+// reports 0. Skipped when databasechangelog does not exist (fresh database). It also fixes a
+// database restored from a dump taken before the move, and one that already ran a branch's
+// migration under the old path, so it stays in the build permanently.
 task liquibaseFixLegacyPaths {
     dependsOn checkNoLegacyDbFiles
     group = 'liquibase'
