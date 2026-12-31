@@ -50,7 +50,7 @@ public class UniProtLoadTask extends AbstractScriptWrapper {
     /**
      * Run the UniProtLoadTask. This will load the UniProt data from the given release file that's been downloaded
      * from UniProt. It will then process the data using a pipeline of handlers. Finally, it will generate an HTML
-     * report through the unified viewer (source/org/zfin/report/report-template.html).
+     * report through the unified viewer (src/main/resources/org/zfin/report/report-template.html).
      *
      * It can be called from the command line with the following positional arguments:
      *  1. The input file name (if omitted or "null", the default is the latest release file from UniProt that we have in our DB table "uniprot_release")

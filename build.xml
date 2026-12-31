@@ -123,7 +123,7 @@
             </fileset>
         </copy>
         <copy todir="${classbin.dir}">
-            <fileset dir="${source.dir}">
+            <fileset dir="${resources.dir}">
                 <include name="**/*.properties"/>
             </fileset>
         </copy>
@@ -219,38 +219,6 @@
         <echo>unittest.classpath is written to ${classpathFile2}</echo>
     </target>
 
-    <target name="instrument" depends="compile">
-        <taskdef name="instrument" classname="org.hibernate.tool.instrument.javassist.InstrumentTask">
-            <classpath refid="extended.classpath"/>
-            <classpath path="${classbin.dir}"/>
-        </taskdef>
-
-        <instrument verbose="true">
-            <fileset dir="${TARGETROOT}/home/WEB-INF/classes">
-                <include name="org/zfin/ontology/GenericTerm.class"/>
-                <include name="org/zfin/profile/Person.class"/>
-                <include name="org/zfin/expression/Figure.class"/>
-                <include name="org/zfin/expression/TextOnlyFigure.class"/>
-                <include name="org/zfin/expression/FigureFigure.class"/>
-                <include name="org/zfin/ontology/**Term.class"/>
-                <include name="org/zfin/publication/CorrespondenceComposedMessage.class"/>
-                <include name="org/zfin/publication/CorrespondenceSentMessage.class"/>
-                <include name="org/zfin/publication/Publication.class"/>
-            </fileset>
-            <fileset dir="${SOURCEROOT}/home/WEB-INF/classes">
-                <include name="org/zfin/ontology/GenericTerm.class"/>
-                <include name="org/zfin/profile/Person.class"/>
-                <include name="org/zfin/expression/Figure.class"/>
-                <include name="org/zfin/expression/TextOnlyFigure.class"/>
-                <include name="org/zfin/expression/FigureFigure.class"/>
-                <include name="org/zfin/ontology/**Term.class"/>
-                <include name="org/zfin/publication/CorrespondenceComposedMessage.class"/>
-                <include name="org/zfin/publication/CorrespondenceSentMessage.class"/>
-                <include name="org/zfin/publication/Publication.class"/>
-            </fileset>
-        </instrument>
-    </target>
-
     <target name="compile" depends="prepare"
             description="Target to compile all classes, excluding test files, and moving anything from the source
             folder to the class folder.">
@@ -331,7 +299,7 @@
 
     <target name="prepare-properties" description="Copy jaxb properties into class hierarchy">
         <copy todir="${classbin.dir}/">
-            <fileset dir="${source.dir}">
+            <fileset dir="${resources.dir}">
                 <include name="**/jaxb.properties"/>
                 <include name="**/bgm.ser"/>
             </fileset>

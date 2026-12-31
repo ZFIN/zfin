@@ -58,13 +58,9 @@ public class HibernateSessionCreator {
         this.autocommit = autocommit;
         LOG.info("Start Hibernate Session Creation");
         this.showSql = showSql;
-        String configDirectory = ZfinPropertiesEnum.HIBERNATE_CONFIGURATION_DIRECTORY.value();
         String showSqlString = ZfinPropertiesEnum.SHOW_SQL.value();
         if (showSqlString != null && showSqlString.equals("true")) {
             this.showSql = true;
-        }
-        if (configDirectory == null) {
-            throw new RuntimeException("Failed to instantiate configDirectory");
         }
         Configuration config = createConfiguration(db);
         File[] hbmFiles = getHibernateConfigurationFiles();
@@ -118,9 +114,12 @@ public class HibernateSessionCreator {
         }
     }
 
+    // TODO-BY 2027-08-01 (ZFIN-10334): remove this scan and its use in init(), and
+    // src/main/resources/org/zfin/database/sysmaster.hbm.xml, if nothing else needs them. The scan
+    // finds nothing: the only mapping file is sysmaster.hbm.xml, one directory level deeper.
     public static File[] getHibernateConfigurationFiles() {
         // first in the source directory
-        File hibernateConfDir = FileUtil.createFileFromStrings("source", "org", "zfin");
+        File hibernateConfDir = FileUtil.createFileFromStrings("src", "main", "resources", "org", "zfin");
         // if not found in the source (used for testing) then check in the classpath
         if (hibernateConfDir == null || !hibernateConfDir.exists()) {
             // a bit hacky...

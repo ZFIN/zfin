@@ -78,7 +78,7 @@ public class MoensHcrImageLoad extends AbstractScriptWrapper {
     // override image.owner explicitly below to keep the whole load attributed here.
     static final String OWNER_ZDB_ID = "ZDB-PERS-060413-1";
 
-    // Classpath resources; source/ is configured as a resources srcDir in build.gradle.
+    // Classpath resources, from src/main/resources (the main resources srcDir in build.gradle).
     static final String EXPRESSION_RECORDS_SQL = "/org/zfin/figure/moens-hcr-expression-records.sql";
     static final String DROP_STAGING_SQL = "/org/zfin/figure/moens-hcr-drop-staging.sql";
 

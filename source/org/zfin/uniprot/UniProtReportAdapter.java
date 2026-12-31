@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * Converts a {@link UniProtLoadActionsContainer} into a {@link ZfinReport} so the
  * UniProt diff load can render through the same HTML viewer used by the
- * NCBI-Gene-Load-Java and GAF/GOA jobs ({@code source/org/zfin/report/report-template.html}).
+ * NCBI-Gene-Load-Java and GAF/GOA jobs ({@code src/main/resources/org/zfin/report/report-template.html}).
  *
  * <p>Mapping:
  * <ul>

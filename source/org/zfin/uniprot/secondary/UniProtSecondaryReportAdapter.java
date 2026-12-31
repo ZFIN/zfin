@@ -22,7 +22,7 @@ import java.util.Map;
  * Converts a {@link SecondaryTermLoadActionsContainer} into a {@link ZfinReport}
  * so the UniProt secondary-term load (InterPro/EC/UniProtKB-KW/PDB
  * link and GO annotation handling) can render through the unified HTML viewer
- * ({@code source/org/zfin/report/report-template.html}).
+ * ({@code src/main/resources/org/zfin/report/report-template.html}).
  *
  * <p>Sibling to {@link org.zfin.uniprot.UniProtReportAdapter}; both produce the
  * same {@code ZfinReport} shape so {@link org.zfin.report.LegacyReportAdapter}

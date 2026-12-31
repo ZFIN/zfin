@@ -10,14 +10,13 @@ if (project.hasProperty("jobName")) {
 }
 
 // Every JavaExec task here uses sourceSets.main.runtimeClasspath, which includes
-// home/WEB-INF/classes (the dir the root-project copyClasspathTemplates task
-// writes into). Gradle 8.x strict validation fails any such task without an
-// explicit dependency edge. The root build.gradle wires this for its own
-// JavaExec tasks, but tasks.withType only sees the project it runs in, so the
+// home/WEB-INF/classes (the dir the root-project processResources task writes
+// src/main/resources into). Gradle 8.x strict validation fails any such task
+// without an explicit dependency edge. The root build.gradle wires this for its
+// own JavaExec tasks, but tasks.withType only sees the project it runs in, so the
 // subproject tasks need their own edge to the root task.
-// TODO: this can be replaced once we use the conventional path for src/main/resources/...
 tasks.withType(JavaExec).configureEach {
-    dependsOn rootProject.tasks.named('copyClasspathTemplates')
+    dependsOn rootProject.tasks.named('processResources')
 }
 
 task updateDOIs(type: JavaExec) {
@@ -51,7 +50,7 @@ task validateBlastDatabases(type: JavaExec) {
 }
 
 task loadGafGoa(type: JavaExec) {
-    dependsOn ":copyClasspathTemplates"
+    dependsOn ":processResources"
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.zfin.datatransfer.go.service.GafLoadJob'
     args = [
@@ -115,7 +114,7 @@ task loadNoctuaGpad(type: JavaExec) {
 //
 // Runtime: ~25 seconds against ~32k orthologs on dazed.
 task oneTimeOrthoInconsistencyReport(type: JavaExec) {
-    dependsOn ":copyClasspathTemplates"
+    dependsOn ":processResources"
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.zfin.orthology.jobs.OrthoInconsistencyReportJob'
     args = [
@@ -141,7 +140,7 @@ task oneTimeOrthoInconsistencyReport(type: JavaExec) {
 // Output:
 //   server_apps/DB_maintenance/report_data/Update-Orthology_w/Update-Orthology_w.html
 task updateOrthologyReport(type: JavaExec) {
-    dependsOn ":copyClasspathTemplates"
+    dependsOn ":processResources"
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.zfin.orthology.jobs.OrthoUpdateReportJob'
     args = [
@@ -202,7 +201,7 @@ def requireOutputDir(String resolvedPath) {
 //   $TARGETROOT/server_apps/DB_maintenance/report_data/Check-Flanking-Sequence-Drift_w/Check-Flanking-Sequence-Drift_w.html
 def flankSeqReportDir = resolveOutputDir('server_apps/DB_maintenance/report_data')
 task checkFlankingSequenceDrift(type: JavaExec) {
-    dependsOn ":copyClasspathTemplates"
+    dependsOn ":processResources"
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.zfin.datatransfer.flankingsequence.CheckFlankingSequenceDriftTask'
     doFirst { requireOutputDir(flankSeqReportDir) }

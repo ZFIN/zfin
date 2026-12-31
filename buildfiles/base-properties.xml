@@ -31,6 +31,9 @@
     <!-- Source Path. -->
     <property name="source.dir" value="source"/>
 
+    <!-- Classpath resources (properties, templates, SQL, GWT modules); processResources copies them to classes. -->
+    <property name="resources.dir" value="src/main/resources"/>
+
     <!-- The destination directory for all the javadocs. -->
     <property name="java-doc.dir" value="${web.dir}/util/javadoc"/>
 
@@ -38,7 +41,7 @@
     <property name="conf.dir" value="${basedir}/conf"/>
 
     <!-- directory of the hibernate configuration files. -->
-    <property name="hibernate.conf.dir" value="${basedir}/source/org/zfin"/>
+    <property name="hibernate.conf.dir" value="${basedir}/${resources.dir}/org/zfin"/>
 
     <!-- JVM args for all forked processes relating to unit tests -->
     <property name="junit.jvmargs" value="-Xmx128m"/>

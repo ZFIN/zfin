@@ -513,7 +513,7 @@ test/resources/zirc/snapshot/
 ├── lesion.form-schema.json
 └── phenotype.form-schema.json
 
-source/org/zfin/db/postGmakePostloaddb/
+db/liquibase/postGmakePostloaddb/
 ├── 1182/migrations/0050-ZFIN-10162-zirc-line-submission.sql   original schema (PR #1845)
 └── 1183/migrations/                                            (current release directory)
     ├── zirc-relax-genotyping-assay-file-kind.xml              M4.3
@@ -585,7 +585,7 @@ citing.
 
 You almost always touch six places. In this order:
 
-1. **DB**: Liquibase changeset under `source/org/zfin/db/postGmakePostloaddb/{currentRelease}/migrations/` (currently `1183/migrations/` — bump when the next release directory is created). Run via `gradle liquibasePostBuild` (or `psql` for local).
+1. **DB**: Liquibase changeset under `db/liquibase/postGmakePostloaddb/{currentRelease}/migrations/` (currently `1183/migrations/` — bump when the next release directory is created). Run via `gradle liquibasePostBuild` (or `psql` for local).
 2. **Entity**: column in the relevant `@Entity` class.
 3. **DTO**: field in the relevant DTO record + the `of(entity)` mapping.
 4. **FIELDS map**: an entry in the relevant `Zirc*FormSchema.FIELDS` with `(getter, setter)`.

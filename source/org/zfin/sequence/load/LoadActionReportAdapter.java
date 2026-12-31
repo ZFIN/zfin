@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * Converts a {@link LoadActionsContainer} into a {@link ZfinReport} so the
  * Priority-Pipeline and Ensembl-Transcript load jobs can render through the
- * unified HTML viewer ({@code source/org/zfin/report/report-template.html}).
+ * unified HTML viewer ({@code src/main/resources/org/zfin/report/report-template.html}).
  *
  * <p>Sibling to {@link org.zfin.uniprot.UniProtReportAdapter}. The
  * {@link LoadAction} shape is nearly isomorphic to {@code UniProtLoadAction}

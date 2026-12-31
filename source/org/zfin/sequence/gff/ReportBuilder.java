@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * Fluent builder for the GFF3 / Priority-Pipeline / Ensembl-transcript load
  * reports. Produces a {@link ZfinReport} that flows through the unified report
- * viewer ({@code source/org/zfin/report/report-template.html}) via
+ * viewer ({@code src/main/resources/org/zfin/report/report-template.html}) via
  * {@link LegacyReportAdapter} and {@link ReportWriter} — the same path used by
  * the UniProt and NCBI gene loads.
  *

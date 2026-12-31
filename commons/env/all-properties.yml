@@ -142,7 +142,6 @@ common_properties:
   GROOVY_CLASSPATH: "${catalina_base}/webapps/ROOT/WEB-INF/lib/*:${base_path}/source_roots/zfin.org/lib/Java/*:${catalina_base}/webapps/ROOT/WEB-INF/classes:/opt/misc/groovy/lib/*:/usr/local/tomcat/endorsed/*"
   GROOVY_HOME: "/opt/misc/groovy"
   HAS_PARTNER: "false"
-  HIBERNATE_CONFIGURATION_DIRECTORY: "source/org/zfin"
   IMAGE_LOAD: "/imageLoadUp"
   INDEXER_UNLOAD_DIRECTORY: "/research/zunloads/indexes/zfindb"
   INSPECTLET_ID: "0000000000"

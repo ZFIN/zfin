@@ -5,8 +5,7 @@
 ```
 SOURCEROOT
 ├── source/**/*.java          (Java source)
-├── source/**/*.hbm.xml       (Hibernate mappings)
-├── source/**/*.properties    (resource bundles)
+├── src/main/resources/       (classpath resources)
 ├── home/                     (JSPs, web.xml, configs)
 │   ├── WEB-INF/classes/      ← compileJava output goes here
 │   └── WEB-INF/lib/*.jar     (legacy jars)
@@ -32,8 +31,8 @@ Gradle runtimeClasspath       (dependency jars)
 ```
 **/*.jsp, WEB-INF/web.xml, etc.    ← from SOURCEROOT/home/
 WEB-INF/classes/*.class             ← from SOURCEROOT/home/
-WEB-INF/classes/*.hbm.xml           ← from SOURCEROOT/source/
-WEB-INF/classes/*.properties        ← from SOURCEROOT/source/
+WEB-INF/classes/*.hbm.xml           ← from SOURCEROOT/src/main/resources/
+WEB-INF/classes/*.properties        ← from SOURCEROOT/src/main/resources/
 WEB-INF/classes/hibernate.cfg.xml   ← from SOURCEROOT/conf/
 WEB-INF/classes/log4j2.xml          ← from SOURCEROOT/conf/
 WEB-INF/classes/asset-manifest.json ← from TARGETROOT/home/
@@ -61,13 +60,13 @@ compileJava:  source/*.java ──→ SOURCEROOT/home/WEB-INF/classes/
 copyWebAppFiles:
     SOURCEROOT/home/       ──→ webapps/ROOT/        (JSPs, web.xml)
     SOURCEROOT/conf/       ──→ webapps/ROOT/WEB-INF/classes/
-    SOURCEROOT/source/     ──→ webapps/ROOT/WEB-INF/classes/
-                                (*.hbm.xml, *.properties only)
+    SOURCEROOT/src/main/resources/ ──→ webapps/ROOT/WEB-INF/classes/
+                                (*.hbm.xml, *.properties, *.html only)
     TARGETROOT/home/       ──→ webapps/ROOT/WEB-INF/classes/
                                 (asset-manifest.json only)
 ```
 
-Watches: `home/`, `conf/`, `source/**/*.hbm.xml`, `source/**/*.properties`
+Watches: `home/`, `conf/`, `src/main/resources/**` (`*.hbm.xml`, `*.properties`, `*.html`)
 
 ### `gradle dirtycopy` (same as watch, but runs once)
 
@@ -84,7 +83,7 @@ npmBuild:  frontend/javascript/react/ ──→ TARGETROOT/home/dist/
 
 ```
 compileJava:       source/*.java ──→ SOURCEROOT/home/WEB-INF/classes/
-gwtCompile:        source/org/zfin/gwt/ ──→ TARGETROOT/home/gwt/
+gwtCompile:        source/org/zfin/gwt/ + src/main/resources/org/zfin/gwt/ ──→ TARGETROOT/home/gwt/
 npmInstall:        package.json ──→ node_modules/
 npmBuild:          frontend/javascript/react/ ──→ TARGETROOT/home/dist/
 deployGitInfoFile: git rev-parse ──→ zdb_property table (DB)

@@ -17,8 +17,7 @@
  * Only figures named on the command line are touched, and nothing is written unless
  * --apply is given; without it the script prints what it would do.
  *
- * Usage, from the source root (Hibernate looks for its mapping files under
- * source/org/zfin relative to the working directory):
+ * Usage, from the source root:
  *   server_apps/data_transfer/PUBMED/fillMissingFigureImages.groovy [--apply] ZDB-FIG-... [ZDB-FIG-...]
  */
 
