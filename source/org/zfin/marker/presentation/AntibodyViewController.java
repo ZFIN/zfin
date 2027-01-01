@@ -7,7 +7,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.zfin.ExternalNote;
 import org.zfin.antibody.Antibody;
 import org.zfin.antibody.AntibodyService;
 import org.zfin.framework.presentation.Area;
@@ -20,8 +19,6 @@ import org.zfin.marker.service.MarkerService;
 import org.zfin.repository.RepositoryFactory;
 import org.zfin.sequence.ForeignDB;
 
-import java.util.ArrayList;
-import java.util.List;
 
 import static org.zfin.repository.RepositoryFactory.getPublicationRepository;
 
@@ -66,14 +63,7 @@ public class AntibodyViewController {
         antibodyBean.setAntigenGenes(markerRepository.getRelatedMarkerDisplayForTypes(antibody, false, MarkerRelationship.Type.GENE_PRODUCT_RECOGNIZED_BY_ANTIBODY));
 
         // set external notes (same as orthology)
-        List<ExternalNote> listOfNotes = new ArrayList<>(antibody.getExternalNotes());
-        if (StringUtils.isNotEmpty(antibody.getPublicComments())) {
-            ExternalNote note = new ExternalNote();
-            note.setNote(antibody.getPublicComments());
-            note.setPublication(getPublicationRepository().getPublication("ZDB-PUB-020723-5"));
-            listOfNotes.add(note);
-        }
-        antibodyBean.setExternalNotes(listOfNotes);
+        antibodyBean.setExternalNotes(AntibodyService.getNotesForPage(antibody));
 
         // set labeling
         AntibodyService service = new AntibodyService(antibody);
