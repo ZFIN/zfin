@@ -67,11 +67,13 @@ public class OntologyTermDetailController {
         }
 
         GenericTerm term;
-        // has a wild card
-        // check if the term name contains an asterisk at the end of the string, indicating that
-        // we are looking for a list of terms matching the name
-        if (name.endsWith("*")) {
-            String queryString = name.substring(0, name.indexOf("*"));
+        // an asterisk anywhere asks for the list of terms matching the name
+        String queryString = wildcardQuery(name);
+        if (queryString != null) {
+            if (queryString.isEmpty()) {
+                model.addAttribute(LookupStrings.ZDB_ID, name);
+                return LookupStrings.RECORD_NOT_FOUND_PAGE;
+            }
             MatchingTermService matcher = new MatchingTermService(-1);
             List<TermDTO> terms = matcher.getMatchingTermList(queryString, ontology);
             Collections.sort(terms);
@@ -95,6 +97,19 @@ public class OntologyTermDetailController {
         }
         model.addAttribute(LookupStrings.ZDB_ID, name);
         return LookupStrings.RECORD_NOT_FOUND_PAGE;
+    }
+
+    /**
+     * The query a wildcard term name stands for, or null when the name has no asterisk. The lookup
+     * offers its wildcard option as "*heart*", and submitting the box with Enter sends that text, so
+     * asterisks are dropped wherever they are; cutting at the first one turned "*heart*" into an
+     * empty query (ZFIN-10689).
+     */
+    static String wildcardQuery(String name) {
+        if (name == null || !name.contains("*")) {
+            return null;
+        }
+        return name.replace("*", "").trim();
     }
 
     private Map<String, List<TermDTO>> getAllListMap(List<TermDTO> terms, Ontology ontology) {
