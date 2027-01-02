@@ -78,6 +78,21 @@ public class RichSequenceAdapter {
         return this.wo().getName();
     }
 
+    /**
+     * The secondary accessions of this entry: every accession on the 'AC' line(s) after the first (primary) one.
+     * UniProt keeps these when entries are merged, so a secondary accession is one that now belongs to this entry.
+     */
+    public Set<String> getSecondaryAccessions() {
+        Set<String> secondaries = new TreeSet<>();
+        for (Object o : wo().getNoteSet()) {
+            Note note = (Note) o;
+            if (note.getTerm().equals(UniProtFormatZFIN.Terms.getAdditionalAccessionTerm())) {
+                secondaries.add(note.getValue());
+            }
+        }
+        return secondaries;
+    }
+
     public Set<String> getRefSeqsWithoutVersion() {
         return getRefSeqs().stream().map(r -> {
             if (r.contains(".")) {

@@ -106,6 +106,10 @@ task uniprotSecondaryTermLoadTask(type: JavaExec) {
     // gradle daemon's environment, not the invoking shell's. Unset = "" = the task's default (on).
     systemProperty "LOAD_INTERPRO2GO_EC2GO", System.getProperty("LOAD_INTERPRO2GO_EC2GO", "")
     systemProperty "LOAD_KW2GO", System.getProperty("LOAD_KW2GO", "")
+    // ZFIN-10580 (from #2129): the action-count safety limit. The job parameter ACTION_SIZE_ERROR_THRESHOLD_OVERRIDE arrives
+    // here as -DACTION_SIZE_ERROR_THRESHOLD. Blank/unset = "" = fall through to the server's ACTION_SIZE_ERROR_THRESHOLD
+    // env var, then the task's default (30000).
+    systemProperty "ACTION_SIZE_ERROR_THRESHOLD", System.getProperty("ACTION_SIZE_ERROR_THRESHOLD", "")
 }
 
 task ncbiMatchThroughEnsemblTask(type: JavaExec) {

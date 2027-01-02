@@ -11,6 +11,7 @@ import org.zfin.properties.ZfinPropertiesEnum;
 import org.zfin.report.LegacyReportAdapter;
 import org.zfin.report.ReportWriter;
 import org.zfin.uniprot.UniProtLoadSummaryService;
+import org.zfin.uniprot.UniProtTools;
 import org.zfin.uniprot.datfiles.UniprotReleaseRecords;
 import org.zfin.uniprot.dto.InterProProteinDTO;
 import org.zfin.uniprot.dto.UniProtLoadSummaryListDTO;
@@ -196,12 +197,12 @@ public class UniprotSecondaryTermLoadTask extends AbstractScriptWrapper {
 
             writeActionsToFile(container);
 
-            String overrideEnv = System.getenv("ACTION_SIZE_ERROR_THRESHOLD");
-            long overrideThreshold = overrideEnv == null ? ACTION_SIZE_ERROR_THRESHOLD : Long.parseLong(overrideEnv);
-            if (pipeline.getActions().size() > overrideThreshold) {
+            long threshold = actionSizeErrorThreshold();
+            log.info("Action threshold: " + threshold + ".");
+            if (pipeline.getActions().size() > threshold) {
                 log.error("Too many actions created: " + pipeline.getActions().size() + " actions created.");
-                log.error("Threshold set to: " + ACTION_SIZE_ERROR_THRESHOLD);
-                log.error("Override threshold with environment variable: ACTION_SIZE_ERROR_THRESHOLD");
+                log.error("Threshold set to: " + threshold);
+                log.error("Raise it with the job parameter ACTION_SIZE_ERROR_THRESHOLD_OVERRIDE (or the ACTION_SIZE_ERROR_THRESHOLD system property / environment variable).");
                 log.error("Exiting script in case this is due to an error.");
                 System.exit(1);
             }
@@ -370,6 +371,22 @@ public class UniprotSecondaryTermLoadTask extends AbstractScriptWrapper {
      */
     private boolean loadKeyword2Go() {
         return envFlagDefaultTrue("LOAD_KW2GO");
+    }
+
+    /**
+     * The action-count safety limit: the ACTION_SIZE_ERROR_THRESHOLD system property (the Jenkins
+     * job parameter, forwarded by console.gradle), else the environment variable, else the default.
+     */
+    private long actionSizeErrorThreshold() {
+        return resolveThreshold(System.getProperty("ACTION_SIZE_ERROR_THRESHOLD"), System.getenv("ACTION_SIZE_ERROR_THRESHOLD"), ACTION_SIZE_ERROR_THRESHOLD);
+    }
+
+    /**
+     * Property first, then environment variable, then the fallback. A null, empty or whitespace-only value is
+     * unset, so a blank job parameter leaves the server's environment setting in charge and never lowers it.
+     */
+    public static long resolveThreshold(String property, String env, long fallback) {
+        return UniProtTools.resolveNumericSetting("ACTION_SIZE_ERROR_THRESHOLD", property, env, fallback);
     }
 
     /**

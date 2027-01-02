@@ -51,6 +51,12 @@
           <defaultValue>false</defaultValue>
           <trim>true</trim>
         </hudson.model.BooleanParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>ACTION_SIZE_ERROR_THRESHOLD_OVERRIDE</name>
+          <description>Blank = use the server's setting (ACTION_SIZE_ERROR_THRESHOLD env), else 30000. Safety limit: the load stops without changing anything if it plans more than this many actions. Enter a number only to raise it for this run, e.g. for a legitimately large InterPro release. Leave blank otherwise: a number entered here overrides the server's setting, even if it is lower.</description>
+          <defaultValue></defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
       </parameterDefinitions>
     </hudson.model.ParametersDefinitionProperty>
   </properties>
@@ -79,9 +85,13 @@ export UNIPROT_OUTPUT_FILE="$PWD/uniprot_secondary_load_report_$TIMESTAMP.json.z
 cd $SOURCEROOT
 # -D rather than relying on the environment: a forked JavaExec inherits the gradle daemon's
 # environment, not this shell's. See ZFIN-10344.
+# The parameter is deliberately NOT named ACTION_SIZE_ERROR_THRESHOLD: Jenkins puts every parameter in the
+# build environment, and a blank one would hide the server's own ACTION_SIZE_ERROR_THRESHOLD variable from
+# the load (ZFIN-10580). Under this name the server's variable still reaches the task.
 gradle uniprotSecondaryTermLoadTask \
     -DLOAD_INTERPRO2GO_EC2GO=$LOAD_INTERPRO2GO_EC2GO \
-    -DLOAD_KW2GO=$LOAD_KW2GO
+    -DLOAD_KW2GO=$LOAD_KW2GO \
+    "-DACTION_SIZE_ERROR_THRESHOLD=$ACTION_SIZE_ERROR_THRESHOLD_OVERRIDE"
         ]]>
       </command>
     </hudson.tasks.Shell>

@@ -61,7 +61,11 @@ import org.zfin.profile.service.BeanCompareServiceTest;
 import org.zfin.datatransfer.ncbi.NCBIGenomeLocationReconcileTest;
 import org.zfin.report.LegacyReportAdapterTest;
 import org.zfin.sequence.load.LoadActionReportAdapterTest;
+import org.zfin.uniprot.UniProtLoadNonCurrentAccessionsTest;
 import org.zfin.uniprot.UniProtReportAdapterTest;
+import org.zfin.uniprot.persistence.BatchOperationsEmptyInsertTest;
+import org.zfin.uniprot.secondary.ActionSizeThresholdTest;
+import org.zfin.uniprot.secondary.InterproRenameActionCreatorTest;
 import org.zfin.uniprot.secondary.UniProtSecondaryReportAdapterTest;
 import org.zfin.properties.ZfinPropertiesTest;
 import org.zfin.publication.PublicationTest;
@@ -96,7 +100,11 @@ import org.zfin.util.*;
         LegacyReportAdapterTest.class,
         NCBIGenomeLocationReconcileTest.class,
         LoadActionReportAdapterTest.class,
+        UniProtLoadNonCurrentAccessionsTest.class,
         UniProtReportAdapterTest.class,
+        ActionSizeThresholdTest.class,
+        BatchOperationsEmptyInsertTest.class,
+        InterproRenameActionCreatorTest.class,
         UniProtSecondaryReportAdapterTest.class,
         GafErrorSummaryTest.class,
         GafJobEntryFormattersTest.class,

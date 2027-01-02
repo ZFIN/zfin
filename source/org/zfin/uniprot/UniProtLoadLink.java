@@ -14,6 +14,19 @@ public record UniProtLoadLink(String title, String href)  implements Comparable<
     // don't run a getForeignDBByName() query for every link we build. 
     private static final Map<ForeignDB.AvailableName, String> URL_PREFIX_CACHE =
             new EnumMap<>(ForeignDB.AvailableName.class);
+
+    /**
+     * ZFIN-10580: lets a unit test supply a URL prefix so that building a link does not query foreign_db. CI's unit
+     * job has no database. Pair with {@link #clearUrlPrefixCacheForTests()}.
+     */
+    public static void putUrlPrefixForTests(ForeignDB.AvailableName foreignDBName, String urlPrefix) {
+        URL_PREFIX_CACHE.put(foreignDBName, urlPrefix);
+    }
+
+    public static void clearUrlPrefixCacheForTests() {
+        URL_PREFIX_CACHE.clear();
+    }
+
     @Override
     public int compareTo(UniProtLoadLink other) {
         if (title.compareTo(other.title) != 0) {

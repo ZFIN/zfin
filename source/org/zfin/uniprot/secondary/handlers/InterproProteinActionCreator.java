@@ -29,6 +29,9 @@ public class InterproProteinActionCreator implements ActionCreator {
 
         List<ProteinDTO> existingProteins = (context.getExistingProteinRecords() != null) ? context.getExistingProteinRecords() : new ArrayList<>();
         List<ProteinDTO> proteinsToKeep = new ArrayList<>();
+        //ZFIN-10580: proteins whose length changed get a LOAD that updates the row in place. They must not also be
+        //deleted: the delete is by accession and would cascade away marker_to_protein, protein_to_interpro and protein_to_pdb.
+        Set<String> accessionsUpdatedInPlace = new HashSet<>();
         List<SecondaryTermLoadAction> newActions = new ArrayList<>();
 
         Map<String, Integer> existingProteinsAsMap = existingProteins.stream().collect(Collectors.toMap(ProteinDTO::accession, ProteinDTO::length));
@@ -46,7 +49,10 @@ public class InterproProteinActionCreator implements ActionCreator {
                 if (length > 0 && !existingLength.equals(length)) {
                     existingProteinsAsMap.put(uniprotKey, length);
                     Optional<SecondaryTermLoadAction> maybeLoadAction = createLoadAction(context, uniprotKey, length, zdbIDs, uniProtRecords.getByAccession(uniprotKey));
-                    maybeLoadAction.ifPresent(newActions::add);
+                    maybeLoadAction.ifPresent(action -> {
+                        newActions.add(action);
+                        accessionsUpdatedInPlace.add(uniprotKey);
+                    });
                 } else {
                     proteinsToKeep.add(new ProteinDTO(uniprotKey, length));
                 }
@@ -59,7 +65,7 @@ public class InterproProteinActionCreator implements ActionCreator {
         }
 
         for(ProteinDTO protein : existingProteins) {
-            if (!proteinsToKeep.contains(protein)) {
+            if (!proteinsToKeep.contains(protein) && !accessionsUpdatedInPlace.contains(protein.accession())) {
                 newActions.add(createDeleteAction(protein));
             }
         }

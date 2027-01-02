@@ -59,6 +59,16 @@ public class UniProtFilterTask extends AbstractScriptWrapper {
         return outputEntries;
     }
 
+    /**
+     * ZFIN-10580: the same parsing and filtering as {@link #getFilteredRichSequences()} but without
+     * {@link #initAll()}, so it neither reads zfin.properties nor opens a Hibernate session. The parsing itself does not
+     * use the database, which lets unit tests parse a .dat fixture on a machine with no database (CI's unit job).
+     */
+    public List<RichSequenceAdapter> getFilteredRichSequencesWithoutDatabase() throws IOException, BioException {
+        initIO();
+        return readAndFilterSequencesFromStream();
+    }
+
     private void initIO() throws IOException {
         roughTaxonFilter = new UniProtRoughTaxonFilter(inputFileReader);
         filteredInputFileReader = roughTaxonFilter.getFilteredReader();
@@ -121,6 +131,12 @@ public class UniProtFilterTask extends AbstractScriptWrapper {
         UniProtFilterTask filterTask = new UniProtFilterTask(reader, null);
         return filterTask.getFilteredRichSequences();
     }
+    /** Same as {@link #readAllZebrafishEntriesFromSourceIntoMap} but never touches the database. For unit tests. */
+    public static Map<String, RichSequenceAdapter> readAllZebrafishEntriesFromSourceIntoMapWithoutDatabase(BufferedReader reader) throws BioException, IOException {
+        return new UniProtFilterTask(reader, null).getFilteredRichSequencesWithoutDatabase().stream()
+                .collect(Collectors.toMap(RichSequenceAdapter::getAccession, entry -> entry));
+    }
+
     public static Map<String, RichSequenceAdapter> readAllZebrafishEntriesFromSourceIntoMap(BufferedReader reader) throws BioException, IOException {
         return readAllZebrafishEntriesFromSource(reader).stream().collect(Collectors.toMap(RichSequenceAdapter::getAccession, entry -> entry));
     }
