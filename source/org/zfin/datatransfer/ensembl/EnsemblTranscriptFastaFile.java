@@ -32,9 +32,15 @@ public class EnsemblTranscriptFastaFile {
     private static final Pattern ASSEMBLY = Pattern.compile("\\scdna\\s+([A-Za-z0-9_]+):");
     private static final Pattern GENE = Pattern.compile("\\sgene:(ENSDARG\\d{11})(?:\\.\\d+)?(?:\\s|$)");
     private static final Pattern BIOTYPE = Pattern.compile("\\stranscript_biotype:(\\S+)");
+    private static final Pattern GENE_BIOTYPE = Pattern.compile("\\sgene_biotype:(\\S+)");
 
     /** One transcript of the file. */
-    public record Entry(String ensdart, String ensdarg, String biotype, int length, long lineNumber) {
+    public record Entry(String ensdart, String ensdarg, String biotype, int length, long lineNumber,
+                        String geneBiotype) {
+        /** An entry without a gene biotype (older callers). */
+        public Entry(String ensdart, String ensdarg, String biotype, int length, long lineNumber) {
+            this(ensdart, ensdarg, biotype, length, lineNumber, null);
+        }
     }
 
     /** A header line that could not be used, with the reason. */
@@ -87,6 +93,7 @@ public class EnsemblTranscriptFastaFile {
         Matcher assembly = ASSEMBLY.matcher(header);
         Matcher gene = GENE.matcher(header);
         Matcher biotype = BIOTYPE.matcher(header);
+        Matcher geneBiotype = GENE_BIOTYPE.matcher(header);
         if (!id.find()) {
             rejected.add(new Rejected(lineNumber, "no ENSDART accession in header"));
         } else if (!assembly.find()) {
@@ -99,8 +106,22 @@ public class EnsemblTranscriptFastaFile {
             rejected.add(new Rejected(lineNumber, id.group(1) + ": empty sequence"));
         } else {
             assemblies.add(assembly.group(1));
-            entries.add(new Entry(id.group(1), gene.group(1), biotype.group(1), length, lineNumber));
+            entries.add(new Entry(id.group(1), gene.group(1), biotype.group(1), length, lineNumber,
+                    geneBiotype.find() ? geneBiotype.group(1) : null));
         }
+    }
+
+    /**
+     * Every ENSDARG of the file (the assembly's gene set) with its gene biotype; an empty string when no header of the
+     * gene names one.
+     */
+    public java.util.Map<String, String> geneBiotypes() {
+        java.util.Map<String, String> map = new java.util.TreeMap<>();
+        for (Entry e : entries) {
+            String biotype = e.geneBiotype() == null ? "" : e.geneBiotype();
+            map.merge(e.ensdarg(), biotype, (old, nu) -> old.isEmpty() ? nu : old);
+        }
+        return map;
     }
 
     public List<Entry> entries() {

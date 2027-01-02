@@ -27,9 +27,11 @@ import org.zfin.publication.Publication;
 import org.zfin.uniprot.persistence.UniProtRelease;
 import org.zfin.util.DatabaseJdbcStatement;
 
+import org.zfin.sequence.ReferenceDatabase;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public interface InfrastructureRepository {
@@ -478,4 +480,23 @@ public interface InfrastructureRepository {
      * loaded).
      */
     Set<String> getAttributedDataIds(String publicationZdbID, RecordAttribution.SourceType sourceType);
+
+    /**
+     * The publications (any attribution type) each db_link to {@code referenceDatabase} is attributed to: link ZDB ID to
+     * sorted source ZDB IDs. Links without an attribution are not in the map. One row per attribution, no entities loaded.
+     */
+    Map<String, Set<String>> getAttributionSourcesOfDBLinks(ReferenceDatabase referenceDatabase);
+
+    /**
+     * Deletes the zdb_active_data rows with these ZDB IDs, in one bulk statement; the database cascades to the records
+     * hanging off them (a db_link, its attributions and assembly rows).
+     * @return the number of rows deleted
+     */
+    int deleteActiveData(Collection<String> zdbIds);
+
+    /**
+     * Deletes the attributions of {@code dataZdbId} to any of the publications, in one bulk statement.
+     * @return the number of rows deleted
+     */
+    int deleteAttributions(String dataZdbId, Collection<String> sourceZdbIds);
 }

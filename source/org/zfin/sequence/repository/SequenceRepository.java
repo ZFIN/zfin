@@ -197,4 +197,13 @@ public interface SequenceRepository {
 
     /** The ZDB IDs of the db_links tied to the assembly (db_link_assembly). No entities loaded. */
     Set<String> getDBLinkIdsOnAssembly(long assemblyId);
+
+    /** ZDB ID of the linked record to the accessions it has in {@code referenceDatabase}, each set sorted. One row per link, no entities loaded. */
+    Map<String, Set<String>> getAccessionsByLinkedRecordId(ReferenceDatabase referenceDatabase);
+
+    /**
+     * One {accession, linked record ZDB ID, db_link ZDB ID} per link to {@code referenceDatabase}, ordered by linked record
+     * and accession. No entities loaded.
+     */
+    List<String[]> getDBLinkRows(ReferenceDatabase referenceDatabase);
 }

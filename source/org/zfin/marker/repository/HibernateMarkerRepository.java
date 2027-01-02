@@ -3757,4 +3757,29 @@ public class HibernateMarkerRepository implements MarkerRepository {
                 .list());
     }
 
+    @Override
+    public List<String[]> getGeneDomainMarkerRows() {
+        List<String[]> rows = new ArrayList<>();
+        for (Object[] row : currentSession().createQuery("""
+                        select m.zdbID, m.abbreviation, m.markerType.name from Marker m
+                         where 'GENEDOM' member of m.markerType.typeGroupStrings
+                        """, Object[].class).list()) {
+            rows.add(new String[]{(String) row[0], (String) row[1], (String) row[2]});
+        }
+        return rows;
+    }
+
+    @Override
+    public Map<String, Set<String>> getGeneIdsByTranscriptId() {
+        Map<String, Set<String>> genes = new HashMap<>();
+        for (Object[] row : currentSession().createQuery("""
+                        select r.secondMarker.zdbID, r.firstMarker.zdbID from MarkerRelationship r
+                         where r.type = :type
+                        """, Object[].class)
+                .setParameter("type", MarkerRelationship.Type.GENE_PRODUCES_TRANSCRIPT)
+                .list()) {
+            genes.computeIfAbsent((String) row[0], k -> new TreeSet<>()).add((String) row[1]);
+        }
+        return genes;
+    }
 }

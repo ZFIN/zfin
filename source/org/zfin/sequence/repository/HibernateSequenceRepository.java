@@ -1453,4 +1453,30 @@ public class HibernateSequenceRepository implements SequenceRepository {
                 .setParameter("assemblyId", assemblyId)
                 .list());
     }
+
+    @Override
+    public Map<String, Set<String>> getAccessionsByLinkedRecordId(ReferenceDatabase referenceDatabase) {
+        Map<String, Set<String>> accessions = new HashMap<>();
+        for (Object[] row : HibernateUtil.currentSession().createQuery(
+                        "select l.dataZdbID, l.accessionNumber from DBLink l where l.referenceDatabase = :database", Object[].class)
+                .setParameter("database", referenceDatabase)
+                .list()) {
+            accessions.computeIfAbsent((String) row[0], k -> new TreeSet<>()).add((String) row[1]);
+        }
+        return accessions;
+    }
+
+    @Override
+    public List<String[]> getDBLinkRows(ReferenceDatabase referenceDatabase) {
+        List<String[]> rows = new ArrayList<>();
+        for (Object[] row : HibernateUtil.currentSession().createQuery("""
+                        select l.accessionNumber, l.dataZdbID, l.zdbID from DBLink l
+                         where l.referenceDatabase = :database order by l.dataZdbID, l.accessionNumber
+                        """, Object[].class)
+                .setParameter("database", referenceDatabase)
+                .list()) {
+            rows.add(new String[]{(String) row[0], (String) row[1], (String) row[2]});
+        }
+        return rows;
+    }
 }
